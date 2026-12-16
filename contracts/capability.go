@@ -121,6 +121,10 @@ const (
 	AuthorizationReasonGrantMissing AuthorizationReason = "capability_grant_missing"
 	// AuthorizationReasonGrantRevoked means matching Grants exist but all are revoked.
 	AuthorizationReasonGrantRevoked AuthorizationReason = "capability_grant_revoked"
+	// AuthorizationReasonInputInvalid means the request (caller, ref or sub_key)
+	// failed the authorizer's input validation; it is a deterministic refusal,
+	// not an authority-unavailable error.
+	AuthorizationReasonInputInvalid AuthorizationReason = "capability_input_invalid"
 )
 
 var authorizationReasons = [...]AuthorizationReason{
@@ -132,21 +136,23 @@ var authorizationReasons = [...]AuthorizationReason{
 	AuthorizationReasonReviewExpired,
 	AuthorizationReasonGrantMissing,
 	AuthorizationReasonGrantRevoked,
+	AuthorizationReasonInputInvalid,
 }
 
-// AuthorizationReasons returns the eight defined authorization reasons in
+// AuthorizationReasons returns the nine defined authorization reasons in
 // contract order.
 func AuthorizationReasons() []AuthorizationReason {
 	return append([]AuthorizationReason(nil), authorizationReasons[:]...)
 }
 
-// Valid reports whether r is one of the eight defined authorization reasons.
+// Valid reports whether r is one of the nine defined authorization reasons.
 func (r AuthorizationReason) Valid() bool {
 	switch r {
 	case AuthorizationReasonAllowed, AuthorizationReasonReleaseUnknown,
 		AuthorizationReasonReleaseRevoked, AuthorizationReasonReviewMissing,
 		AuthorizationReasonReviewRejected, AuthorizationReasonReviewExpired,
-		AuthorizationReasonGrantMissing, AuthorizationReasonGrantRevoked:
+		AuthorizationReasonGrantMissing, AuthorizationReasonGrantRevoked,
+		AuthorizationReasonInputInvalid:
 		return true
 	default:
 		return false

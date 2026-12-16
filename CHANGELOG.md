@@ -8,7 +8,7 @@
   light structural validation and contract tests. This is a contract candidate
   only; no consumer module imports it yet.
 - Add CA-1 neutral capability-authorizer contracts: `TrustedCaller`,
-  `TrustedActor`, `AuthorizationDecision`, the closed eight-value
+  `TrustedActor`, `AuthorizationDecision`, the closed nine-value (8 + input_invalid errata)
   `AuthorizationReason`, the read-only `CapabilityAuthorizer` interface and
   opaque `ReleaseID`/`ReviewID`/`GrantID`/`RevocationID` string types, with
   JSON-shape, closed-set, fake-implementer and standard-library-only tests.

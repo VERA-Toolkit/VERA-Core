@@ -127,6 +127,7 @@ func TestAuthorizationReasonClosedSet(t *testing.T) {
 		"capability_review_expired",
 		"capability_grant_missing",
 		"capability_grant_revoked",
+		"capability_input_invalid",
 	}
 	got := contracts.AuthorizationReasons()
 	if !reflect.DeepEqual(got, want) {
@@ -143,7 +144,6 @@ func TestAuthorizationReasonClosedSet(t *testing.T) {
 		"ALLOWED",
 		"capability_denied",
 		"capability_unavailable",
-		"capability_input_invalid",
 		"capability_release_unknown ",
 		"unknown",
 	}
