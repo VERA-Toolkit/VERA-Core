@@ -64,6 +64,59 @@ func TestEventTypeVocabularyIsPinned(t *testing.T) {
 	}
 }
 
+// TestEventVocabularyAgainstCurrentConsumerLists pins the target contract set
+// against the current consumer dictionaries: the Agent emits 13 event types
+// (including the two compaction events), while the current Client runwire
+// defines only 11. The two compaction events are the contract addition and are
+// not yet accepted by the current Client stream reader (wiring GAP).
+func TestEventVocabularyAgainstCurrentConsumerLists(t *testing.T) {
+	agent := []contracts.EventType{
+		"turn.started", "message.started", "message.delta", "message.completed",
+		"turn.stopping", "turn.completed", "turn.stopped", "turn.failed", "turn.unknown",
+		"tool_call.settled", "tool_batch.settled",
+		"context.compacted", "context.compaction_failed",
+	}
+	client := []contracts.EventType{
+		"turn.started", "message.started", "message.delta", "message.completed",
+		"turn.stopping", "turn.completed", "turn.stopped", "turn.failed", "turn.unknown",
+		"tool_call.settled", "tool_batch.settled",
+	}
+	compaction := []contracts.EventType{contracts.EventContextCompacted, contracts.EventContextCompactionFailed}
+	if len(agent) != 13 || len(client) != 11 || len(compaction) != 2 {
+		t.Fatalf("vocabulary sizes = agent %d, client %d, compaction %d; want 13, 11, 2", len(agent), len(client), len(compaction))
+	}
+	contractSet := contracts.EventTypes()
+	if !slices.Equal(contractSet, agent) {
+		t.Fatalf("contracts.EventTypes() = %v; want the fixed Agent 13 list %v", contractSet, agent)
+	}
+	missingFromClient := make([]contracts.EventType, 0, 2)
+	for _, typ := range contractSet {
+		if !slices.Contains(client, typ) {
+			missingFromClient = append(missingFromClient, typ)
+		}
+	}
+	if !slices.Equal(missingFromClient, compaction) {
+		t.Fatalf("events in contract but not in current Client 11 = %v; want the two compaction events %v", missingFromClient, compaction)
+	}
+	terminal := []contracts.EventType{"turn.completed", "turn.stopped", "turn.failed", "turn.unknown"}
+	for _, typ := range client {
+		if !typ.Valid() {
+			t.Errorf("current Client known event %q is not valid in the contract", typ)
+		}
+		if got, want := typ.Terminal(), slices.Contains(terminal, typ); got != want {
+			t.Errorf("current Client event %q: Terminal() = %v; want %v", typ, got, want)
+		}
+	}
+	for _, typ := range compaction {
+		if !typ.Valid() || typ.Terminal() {
+			t.Errorf("compaction event %q: valid=%v terminal=%v; want known non-terminal", typ, typ.Valid(), typ.Terminal())
+		}
+		if slices.Contains(client, typ) {
+			t.Errorf("compaction event %q unexpectedly listed in the current Client 11 set", typ)
+		}
+	}
+}
+
 func TestUnknownEventTypeIsNonTerminalAndPassesThrough(t *testing.T) {
 	for _, wire := range []string{"message.reasoning_delta", "context.compaction_retried", "turn.paused"} {
 		typ := contracts.EventType(wire)
@@ -122,6 +175,76 @@ func TestCompactionEventsAreKnownNonTerminal(t *testing.T) {
 		if err := env.Validate(); err != nil {
 			t.Fatalf("%q: valid envelope refused: %v", typ, err)
 		}
+	}
+}
+
+func TestFixedEventEnvelopeVectors(t *testing.T) {
+	const prefix = `"run_id":"00000000-0000-4000-8000-000000001048","turn_id":"00000000-0000-4000-8000-000000001047"`
+	vectors := []struct {
+		name     string
+		raw      string
+		known    bool
+		terminal bool
+	}{
+		{
+			name: "agent turn.started",
+			raw: `{"event_id":"00000000-0000-4000-8000-000000001048:1",` + prefix +
+				`,"seq":1,"type":"turn.started","at":"2026-12-04T02:00:00.000Z","payload":{"turn_id":"00000000-0000-4000-8000-000000001047","run_id":"00000000-0000-4000-8000-000000001048","session_id":"00000000-0000-4000-8000-000000001049","input_operation_id":"00000000-0000-4000-8000-00000000104a"}}`,
+			known: true,
+		},
+		{
+			name: "agent tool_call.settled",
+			raw: `{"event_id":"00000000-0000-4000-8000-000000001048:4",` + prefix +
+				`,"seq":4,"type":"tool_call.settled","at":"2026-12-04T02:00:00.300Z","payload":{"tool_call_id":"call-1","tool":"read_file","tool_disposition":"executed"}}`,
+			known: true,
+		},
+		{
+			name: "agent context.compacted (target; current Client rejects it)",
+			raw: `{"event_id":"00000000-0000-4000-8000-000000001048:5",` + prefix +
+				`,"seq":5,"type":"context.compacted","at":"2026-12-04T02:00:00.350Z","payload":{"outcome":"completed"}}`,
+			known: true,
+		},
+		{
+			name: "agent context.compaction_failed (target; current Client rejects it)",
+			raw: `{"event_id":"00000000-0000-4000-8000-000000001048:6",` + prefix +
+				`,"seq":6,"type":"context.compaction_failed","at":"2026-12-04T02:00:00.360Z","payload":{"outcome":"failed","reason":"provider_error"}}`,
+			known: true,
+		},
+		{
+			name: "unknown future non-terminal event",
+			raw: `{"event_id":"00000000-0000-4000-8000-000000001048:7",` + prefix +
+				`,"seq":7,"type":"message.reasoning_delta","at":"2026-12-04T02:00:00.370Z","payload":{"delta":"opaque"}}`,
+			known: false,
+		},
+		{
+			name: "known terminal turn.completed",
+			raw: `{"event_id":"00000000-0000-4000-8000-000000001048:8",` + prefix +
+				`,"seq":8,"type":"turn.completed","at":"2026-12-04T02:00:00.400Z","payload":{"outcome":"completed"}}`,
+			known: true, terminal: true,
+		},
+	}
+	for _, tc := range vectors {
+		t.Run(tc.name, func(t *testing.T) {
+			var env contracts.EventEnvelope
+			if err := json.Unmarshal([]byte(tc.raw), &env); err != nil {
+				t.Fatalf("fixed vector is not a valid JSON envelope: %v", err)
+			}
+			if err := env.Validate(); err != nil {
+				t.Fatalf("fixed vector envelope refused: %v", err)
+			}
+			if got := env.Type.Valid(); got != tc.known {
+				t.Errorf("Valid() = %v; want %v", got, tc.known)
+			}
+			if got := env.Type.Terminal(); got != tc.terminal {
+				t.Errorf("Terminal() = %v; want %v", got, tc.terminal)
+			}
+			if !tc.known && env.Type.Class() != contracts.EventClassUnknown {
+				t.Errorf("unknown fixed vector class = %v; want unknown", env.Type.Class())
+			}
+			if tc.terminal && env.Type.Class() != contracts.EventClassKnownTerminal {
+				t.Errorf("terminal fixed vector class = %v; want known terminal", env.Type.Class())
+			}
+		})
 	}
 }
 

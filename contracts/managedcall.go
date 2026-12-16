@@ -3,9 +3,16 @@
 package contracts
 
 // ManagedCallErrorCode is the closed error-code set of the managed-call v1
-// wire. It is a separate protocol vocabulary from RefusalCode: the same
-// spelling (for example capacity_denied) does not make the two codes
-// interchangeable.
+// wire as frozen by docs/specs/managed-call-v1-wire.md section 5. It is a
+// separate protocol vocabulary from RefusalCode: the same spelling (for
+// example capacity_denied) does not make the two codes interchangeable.
+//
+// The current Router admission slice emits only invalid_envelope,
+// unauthenticated, binding_conflict, unsupported_contract,
+// unsupported_protocol, recording_unavailable and verification_unavailable.
+// The rest are part of the frozen spec but are not emitted yet. Router-local
+// development codes such as not_admitted, dispatch_conflict and
+// configuration_unavailable are not members of this frozen set.
 type ManagedCallErrorCode string
 
 const (
@@ -62,7 +69,9 @@ func (c ManagedCallErrorCode) Valid() bool {
 }
 
 // ManagedCallResult is the closed result discriminator of a non-streaming
-// managed-call v1 answer.
+// managed-call v1 answer as frozen by docs/specs/managed-call-v1-wire.md.
+// The current Router implements accepted, found, unknown and error;
+// acknowledged is part of the frozen spec but has no implementation yet.
 type ManagedCallResult string
 
 const (

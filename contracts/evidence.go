@@ -2,35 +2,13 @@
 
 package contracts
 
-import (
-	"fmt"
-	"strings"
-)
-
-// Shared bounds of the human-review evidence packet. The same values apply to
-// every producer and consumer so a packet refused by one side is not accepted
-// as a different size by the other.
-const (
-	// ReviewRecordSchemaVersion is the current review-decision schema version.
-	ReviewRecordSchemaVersion = 1
-	// MaxReviewIdentifierBytes bounds a task or operation identifier.
-	MaxReviewIdentifierBytes = 256
-	// MaxEvidenceRefBytes bounds one opaque evidence reference.
-	MaxEvidenceRefBytes = 512
-	// MaxEvidenceContentBytes bounds the packet content of one evidence class.
-	MaxEvidenceContentBytes = 64 << 10
-	// MaxEvidenceContentTotalBytes bounds the packet content of the whole
-	// evidence set.
-	MaxEvidenceContentTotalBytes = 256 << 10
-	// MaxCandidateManifestBytes bounds the canonical candidate manifest document.
-	MaxCandidateManifestBytes = 1 << 20
-	// MaxReviewDecisionListLimit bounds one decision-history page.
-	MaxReviewDecisionListLimit = 100
-)
-
 // EvidenceKind is the closed vocabulary of the five mandatory human-review
-// evidence classes, in contract order. An accept requires at least one
-// reference with non-blank content in every class.
+// evidence classes, in contract order. It is extracted from the current
+// m3review decision vocabulary and the client review wire.
+//
+// This package owns only the vocabulary and reference structure. Packet
+// validation, normalization, byte bounds and the accept/reject completeness
+// rules remain owned by the m3review domain and are not redefined here.
 type EvidenceKind string
 
 const (
@@ -70,8 +48,9 @@ func (k EvidenceKind) Valid() bool {
 	}
 }
 
-// EvidenceStatus is the closed status of one evidence class in a live evidence
-// read: present, missing, stale or unknown.
+// EvidenceStatus is the closed status vocabulary of one evidence class in a
+// live controlled-change evidence read, extracted from the current Agent M3
+// host wire: present, missing, stale or unknown.
 type EvidenceStatus string
 
 const (
@@ -98,34 +77,33 @@ func (s EvidenceStatus) Valid() bool {
 }
 
 // Decision is the human verdict on a candidate. It is not a commit, push,
-// deploy or publication.
+// deploy or publication. The domain rules that require a reason for reject or
+// evidence content for accept remain owned by m3review.
 type Decision string
 
 const (
-	// DecisionAccept accepts the candidate. It requires all five evidence
-	// classes with content.
+	// DecisionAccept accepts the candidate.
 	DecisionAccept Decision = "accept"
-	// DecisionReject rejects the candidate. It requires a non-empty reason at
-	// the review-record layer and may carry no evidence.
+	// DecisionReject rejects the candidate.
 	DecisionReject Decision = "reject"
 )
 
 // Valid reports whether d is accept or reject.
 func (d Decision) Valid() bool { return d == DecisionAccept || d == DecisionReject }
 
-// EvidenceRef is one opaque reference to an evidence document the human saw,
-// plus the optional packet text of that class. Ref is an identifier or digest;
-// it is never resolved by the validator.
+// EvidenceRef is one opaque reference to an evidence document a human saw,
+// plus optional packet text of that class. Ref is an identifier or digest; it
+// is never resolved or validated by this package.
 type EvidenceRef struct {
 	Kind    EvidenceKind `json:"kind"`
 	Ref     string       `json:"ref"`
 	Content string       `json:"content,omitempty"`
 }
 
-// ReviewCandidateKey is the content-addressed identity of the candidate a
-// human decision or a precheck/verification fact is bound to. DiffSHA256 and
-// ManifestSHA256 are bare lowercase hex SHA-256 digests; WriteSetDigest uses
-// the canonical "sha256:"-prefixed spelling.
+// ReviewCandidateKey is the wire structure that names the candidate a human
+// decision or a verification fact is bound to. This package contracts only the
+// field names and JSON tags. Required-field validation, digest grammars and
+// canonicalization remain owned by m3review and the workspace domain.
 type ReviewCandidateKey struct {
 	TaskID         string `json:"task_id"`
 	BaselineCommit string `json:"baseline_commit"`
@@ -133,97 +111,4 @@ type ReviewCandidateKey struct {
 	WriteSetDigest string `json:"write_set_digest"`
 	DiffSHA256     string `json:"diff_sha256"`
 	ManifestSHA256 string `json:"manifest_sha256"`
-}
-
-// Validate checks the required candidate-key fields and the digest spellings.
-func (k ReviewCandidateKey) Validate() error {
-	if err := validateLabel("task_id", k.TaskID); err != nil {
-		return err
-	}
-	if err := validateLabel("baseline_commit", k.BaselineCommit); err != nil {
-		return err
-	}
-	if err := validateLabel("repo_ref", k.RepoRef); err != nil {
-		return err
-	}
-	if !isPrefixedSHA256(k.WriteSetDigest) {
-		return invalid("write_set_digest", `must be "sha256:" followed by 64 lowercase hex digits`)
-	}
-	if !isLowerHexSHA256(k.DiffSHA256) {
-		return invalid("diff_sha256", "must be 64 lowercase hex digits")
-	}
-	if !isLowerHexSHA256(k.ManifestSHA256) {
-		return invalid("manifest_sha256", "must be 64 lowercase hex digits")
-	}
-	return nil
-}
-
-// ValidateReviewEvidence checks the shared review-packet rules:
-//
-//   - the decision is accept or reject;
-//   - every reference names one of the five evidence classes and carries a
-//     non-blank reference of at most MaxEvidenceRefBytes bytes;
-//   - content is bounded per reference, per class and in total;
-//   - the (kind, trimmed ref) identity is unique;
-//   - accept requires at least one reference and non-blank content in every
-//     mandatory class; reject may carry no evidence.
-//
-// The function does not trim or rewrite the caller's slice and never resolves
-// a reference.
-func ValidateReviewEvidence(refs []EvidenceRef, decision Decision) error {
-	if !decision.Valid() {
-		return invalid("decision", `must be "accept" or "reject"`)
-	}
-	seen := make(map[[2]string]bool, len(refs))
-	classContent := make(map[EvidenceKind]int, len(evidenceKinds))
-	totalContent := 0
-	for i, ref := range refs {
-		field := fmt.Sprintf("evidence[%d]", i)
-		if !ref.Kind.Valid() {
-			return invalid(field+".kind", "must be one of the five mandatory evidence classes")
-		}
-		trimmed := strings.TrimSpace(ref.Ref)
-		if trimmed == "" || len(trimmed) > MaxEvidenceRefBytes {
-			return invalid(field+".ref", fmt.Sprintf("must be 1-%d non-space bytes", MaxEvidenceRefBytes))
-		}
-		if len(ref.Content) > MaxEvidenceContentBytes {
-			return invalid(field+".content", fmt.Sprintf("must be at most %d bytes", MaxEvidenceContentBytes))
-		}
-		classContent[ref.Kind] += len(ref.Content)
-		if classContent[ref.Kind] > MaxEvidenceContentBytes {
-			return invalid(field+".content", fmt.Sprintf("class %s exceeds %d bytes", ref.Kind, MaxEvidenceContentBytes))
-		}
-		totalContent += len(ref.Content)
-		if totalContent > MaxEvidenceContentTotalBytes {
-			return invalid(field+".content", fmt.Sprintf("total evidence content exceeds %d bytes", MaxEvidenceContentTotalBytes))
-		}
-		key := [2]string{string(ref.Kind), trimmed}
-		if seen[key] {
-			return invalid(field+".ref", "duplicate (kind, ref) evidence reference")
-		}
-		seen[key] = true
-	}
-	if decision != DecisionAccept {
-		return nil
-	}
-	for _, kind := range evidenceKinds {
-		present, content := false, false
-		for _, ref := range refs {
-			if ref.Kind != kind {
-				continue
-			}
-			present = true
-			if strings.TrimSpace(ref.Content) != "" {
-				content = true
-				break
-			}
-		}
-		if !present {
-			return invalid("evidence", fmt.Sprintf("accept requires evidence in class %q", kind))
-		}
-		if !content {
-			return invalid("evidence", fmt.Sprintf("accept requires content in class %q", kind))
-		}
-	}
-	return nil
 }

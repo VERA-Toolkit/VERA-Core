@@ -1,80 +1,119 @@
 # contracts
 
-Neutral wire contract package:
+Neutral wire contract **candidate**:
 `github.com/VERA-Toolkit/VERA-Core/contracts`.
 
-Only cross-module wire vocabulary, Go types, constants and side-effect-free
-validation live here. The package imports the standard library only, performs
-no I/O, and owns no domain state machine, authorization decision, persistence
-or transport.
+**Status: contract candidate only.** No consumer (`vera-agent`, `vera-client`,
+`vera-router`) imports this package yet and no runtime behavior changes here.
+This branch does not complete Candidate #3 until the consumers are wired and
+verified against real fixtures. See the GAP below.
 
-## Vocabulary
+The package owns only cross-module wire vocabulary, Go types, constants and
+light structural validation. It owns no domain rules, review-packet validation,
+normalization, digest grammars, persistence or transport, and depends only on
+the standard library.
 
-| File | Exports | Wire vocabulary |
+## Provenance
+
+- **Current implementation fact**: extracted from the current Agent, Client or
+  Router source in this repository.
+- **Frozen spec**: copied from a frozen specification document.
+- **Target**: an agreed direction that current consumers do not implement yet.
+
+| Vocabulary | Provenance | Notes |
 |---|---|---|
-| `event.go` | `EventType`, `EventClass`, `EventEnvelope`, `EventTypes`, `EventID` | 13 run event types; 4 are terminal. Envelope fields `event_id`, `run_id`, `turn_id`, `seq`, `type`, optional `at` and `payload`. |
-| `run.go` | `RunState`, `StopOutcome`, `MessageState`, `RunStates`, `MessageRoleAssistant` | 7 run states (4 terminal, 3 active); 4 Stop outcomes; 2 message states. |
-| `refusal.go` | `RefusalCode`, `RefusalCodes` | Frozen five-code refusal set: `invalid`, `unsupported`, `denied`, `conflict`, `unavailable`. |
-| `evidence.go` | `EvidenceKind`, `EvidenceStatus`, `Decision`, `EvidenceRef`, `ReviewCandidateKey`, `EvidenceKinds`, `ValidateReviewEvidence` | Five mandatory review evidence classes, four evidence statuses, `accept`/`reject`, candidate key fields and shared review bounds. |
-| `m3.go` | `GateStatus`, `VerificationStatus`, `Gate`, `GateStatuses` | 8 controlled-change gate statuses and 7 verification statuses. |
-| `capability.go` | `CapabilityToolRef`, `ValidateCapabilityAlias`, `MaxCapabilityAliasBytes` | Canonical `{server_id, version, tool_name, digest}` identity; opaque version; alias is presentation text only, never identity. |
-| `managedcall.go` | `ManagedCallErrorCode`, `ManagedCallResult`, `ManagedCallErrorCodes`, `ManagedCallResults` | Frozen managed-call v1 13-code error set and 5 result discriminators. |
-| `validate.go` | `ErrInvalid`, `ValidationError` | Shared validation error contract: `errors.Is(err, ErrInvalid)` and `errors.As(err, &ValidationError)` for the offending wire field. |
+| Event types (13) | Current Agent implementation + target contract | Agent `kernel/runflow/types.go` defines 13, including compaction. Current Client `runwire.go` defines 11 and `runstream.go` rejects an unknown type with `ErrStreamProtocol` (GAP below). |
+| EventEnvelope, EventID | Current Agent/Client wire (`devhttp/runflow.go`, `runwire.go`, `runstream.go`) | Structural validation only. |
+| RunState (7), StopOutcome (4), MessageState (2) | Current Agent/Client wire | Terminal/active classification mirrors Agent and Client. |
+| RefusalCode (5) | Current turn/run/session-input contract | Scope is limited to that contract; extension codes below are not members. |
+| EvidenceKind (5), Decision (2), EvidenceRef | Current Agent `m3review/decision.go` + Client `reviewwire.go` | Vocabulary and reference struct only; no packet validator in core. |
+| EvidenceStatus (4) | Current Agent `devhttp/m3host.go` evidence read | Enum only. |
+| ReviewCandidateKey | Current Agent `m3workspace.CandidateKey` + Client `reviewwire.go` | Structure only (field names and JSON tags); no validation or digest grammar. |
+| GateStatus (8), GateVerification (4) | Current Agent `devhttp/m3run.go` gate wire | A gate carries only these four verification values. |
+| VerificationStatus (6) | Current Agent `m3verify` fixed-verification outcome | Different dimension from GateVerification: includes `timed_out`, `cancelled`, `unknown`; `error` is gate-only. |
+| CapabilityToolRef, alias limit | Frozen spec F2 (`docs/specs/sl1-sl3-self-bootstrap.md`) shape | `server_id`, `version`, `tool_name`, `digest` are opaque non-empty strings; version is not an integer; digest has no grammar in core; alias checks only the 64-byte limit. No capability-authority consumer exists yet. |
+| ManagedCallErrorCode (13), ManagedCallResult (5) | Frozen spec `docs/specs/managed-call-v1-wire.md` sections 3 and 5 | Current Router emits only 4 results (`acknowledged` is not implemented) and 7 of 13 codes; see below. |
 
-## Forward compatibility
+### Refusal scope and extension codes
 
-Event types are deliberately open. `EventType.Valid` reports whether this
-version of the contract knows the type, while `EventType.Class` returns
-`EventClassUnknown`, `EventClassKnownNonTerminal` or `EventClassKnownTerminal`.
-`EventType.Terminal` is true only for `turn.completed`, `turn.stopped`,
-`turn.failed` and `turn.unknown`.
+`RefusalCode` is the frozen five-code set of the **turn/run and session-input**
+contract only. The M3 development surface uses extension codes `cancelled` and
+`not_configured`, and the client synthesizes `capacity_denied` for an HTTP 429
+answer. Those three are outside the five-code closed set and
+`RefusalCode.Valid` rejects them. Reason labels next to the code are
+endpoint-specific and are not closed by this package.
 
-Consumers must:
+### Managed-call v1: frozen spec vs current Router
 
-- accept an unknown event type as a non-terminal event and keep reading; it is
-  not a stream protocol error;
-- preserve the unknown event and its payload untouched so a later consumer or
-  log can still read it;
-- end the run only on a known terminal event or an explicit stream end
-  (including a documented gap, resume-unavailable or truncated end), never by
-  guessing that an unknown event is terminal.
+The frozen spec defines 13 error codes and 5 result discriminators. Current
+Router implementation facts:
 
-An unknown event in an otherwise invalid envelope is still refused:
-`EventEnvelope.Validate` checks required identity fields, positive `seq`,
-`event_id == run_id + ":" + seq`, a well-formed optional RFC 3339 `at`, and
-valid JSON for a present `payload`.
+- **Emitted error codes (7 of 13)**: `invalid_envelope`, `unauthenticated`,
+  `binding_conflict`, `unsupported_contract`, `unsupported_protocol`,
+  `recording_unavailable`, `verification_unavailable`. The other six
+  (`forbidden`, `position_conflict`, `generation_closed`, `capacity_denied`,
+  `resource_denied`, `operation_timeout`) are frozen spec members not emitted
+  by the current Router admission slice.
+- **Emitted results (4 of 5)**: `accepted`, `found`, `unknown`, `error`.
+  `acknowledged` is in the frozen spec but has no implementation yet.
+- Router-local development codes (`not_admitted`, `dispatch_conflict`,
+  `configuration_unavailable`) are not members of the frozen set.
 
-Every other vocabulary in this package is closed. An unknown run state,
-refusal code, evidence kind, gate status, verification status or managed-call
-error code is not valid and must not be folded into a known value. The
-managed-call v1 error set and `RefusalCode` are separate vocabularies even
-where a spelling overlaps.
+## Forward compatibility: target vs current GAP
+
+**Target contract:** an unknown, non-terminal event type may be passed through
+forward-compatibly. A consumer accepts the event, preserves its payload, keeps
+reading, and ends the run only on a known terminal event or an explicit stream
+end/gap. `EventType.Terminal` is true only for `turn.completed`,
+`turn.stopped`, `turn.failed` and `turn.unknown`.
+
+**Current GAP (not yet implemented):** the current `vera-client` `runwire.go`
+still defines an 11-type closed set and `runstream.go` returns
+`ErrStreamProtocol` for an unknown event type. The wiring task must delete or
+change that check and its old tests, and verify the behavior with real fixtures
+(such as `context.compacted` and `context.compaction_failed`). Until that
+lands, those two events still break the old Client stream and this package is
+only a contract candidate.
 
 ## Validation
 
-- `EventEnvelope.Validate`, `ReviewCandidateKey.Validate`, `Gate.Validate` and
-  `CapabilityToolRef.Validate` return `*ValidationError` wrapping `ErrInvalid`.
-- `ValidateReviewEvidence` enforces the shared review-packet rules: valid
-  decision, valid evidence class, non-blank reference up to 512 bytes, content
-  bounds per reference/class/total, unique `(kind, ref)`, and all five classes
-  with non-blank content for `accept`. `reject` may carry no evidence.
-- `ValidateCapabilityAlias` accepts an absent (empty) alias or non-blank valid
-  UTF-8 text up to 64 bytes without control characters.
-- Candidate key digests: `diff_sha256` and `manifest_sha256` are 64 lowercase
-  hex digits; `write_set_digest`, like `CapabilityToolRef.Digest`, is
-  `sha256:` followed by 64 lowercase hex digits.
+- `EventEnvelope.Validate` checks required identity fields, positive `seq`,
+  non-blank `type`, `event_id == run_id + ":" + seq`, optional RFC 3339 `at`
+  and valid JSON for a present `payload`. It does not require `type` to be
+  known.
+- `Gate.Validate` checks only that `status` is a `GateStatus` and
+  `verification` is a `GateVerification` (4 values). `reason` is optional and
+  is not inspected or validated by this package.
+- `CapabilityToolRef.Validate` checks only that all four identity fields are
+  non-empty opaque strings. It imposes no digest grammar and no integer or
+  semantic-version grammar on `version`.
+- `ValidateCapabilityAlias` checks only `len(alias) <= 64` bytes; empty is
+  valid and no UTF-8, blank or control-character rule is added.
+- Validation failures return `*ValidationError` wrapping `ErrInvalid`; use
+  `errors.Is` and `errors.As` for the offending JSON field.
+
+Not in this package: review evidence packet validation, evidence bounds,
+normalization, accept/reject completeness, candidate-key digest grammar and
+gate reason vocabularies. Those remain owned by `m3review`, `m3workspace`,
+the M3 host and the frozen specs.
+
+## Tests
+
+Contract tests pin literal wire spellings, fixed JSON event-envelope vectors,
+the Agent 13 vs current Client 11 comparison, and the two compaction events.
+Statement coverage of this package is **not** fidelity evidence and does not
+prove consumer compatibility; real consumer wiring and fixture verification are
+still required.
 
 ## Consuming the package
 
-Consumers should import these types and constants instead of re-declaring
-wire literals. A module that wants to keep its existing exported names can
-alias them to the contract, for example
+Consumers should import these types and constants instead of re-declaring wire
+literals. A module that wants to keep existing exported names can alias them:
 `type RunState = contracts.RunState` and
-`const RunStateCompleted = contracts.RunStateCompleted`, so validation and
-comparison use one definition.
+`const RunStateCompleted = contracts.RunStateCompleted`.
 
 ## Non-goals
 
-No domain state machines, authorization, persistence, HTTP handlers, tool
-execution, tool-disposition/precheck/knowledge-axis vocabularies, or generated
-JSON Schema files are included until a real consumer needs them.
+No domain state machines, review-packet rules or bounds, digest grammars,
+authorization, persistence, HTTP handlers, tool execution, or generated JSON
+Schema files are included until a real consumer needs them.

@@ -9,8 +9,10 @@ import (
 )
 
 // EventType is a VERA run-event type. The constants below are the event types
-// the contract currently defines. A type outside this set is not a protocol
-// error: it is an unknown, forward-compatible, non-terminal event.
+// the target contract defines. A type outside this set is not a protocol error
+// under the target contract: it is an unknown, forward-compatible,
+// non-terminal event. See the package documentation and contracts/README.md
+// for the current vera-client wiring gap.
 type EventType string
 
 // Known event types. The first nine are the turn/message lifecycle; the tool
@@ -53,8 +55,9 @@ type EventClass uint8
 
 const (
 	// EventClassUnknown means this version of the contract does not define the
-	// type. A consumer must pass the event through, must not reject the stream
-	// as a protocol error, and must not treat the event as terminal.
+	// type. The target contract requires a consumer to pass the event through,
+	// not reject the stream as a protocol error, and not treat the event as
+	// terminal. Current vera-client does not implement this yet (wiring gap).
 	EventClassUnknown EventClass = iota
 	// EventClassKnownNonTerminal means a known event that never ends the run.
 	EventClassKnownNonTerminal
@@ -87,9 +90,10 @@ func (t EventType) Class() EventClass {
 func (t EventType) Valid() bool { return t.Class() != EventClassUnknown }
 
 // Terminal reports whether t is a known terminal event type. A run has at most
-// one terminal event and it is the last event of the stream. An unknown event
-// type is never terminal: forward-compatible consumers keep reading, and only
-// a known terminal event or an explicit stream end may end the run.
+// one terminal event and it is the last event of the stream. Under the target
+// contract an unknown event type is never terminal: forward-compatible
+// consumers keep reading, and only a known terminal event or an explicit
+// stream end may end the run.
 func (t EventType) Terminal() bool { return t.Class() == EventClassKnownTerminal }
 
 // EventID returns the contract identity of one run event: run_id + ":" + seq.

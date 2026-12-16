@@ -35,13 +35,3 @@ func requireInvalid(t *testing.T, err error, wantField string) *contracts.Valida
 	}
 	return ve
 }
-
-// requireInvalidRule also checks that the rule names wantRulePart.
-func requireInvalidRule(t *testing.T, err error, wantField, wantRulePart string) *contracts.ValidationError {
-	t.Helper()
-	ve := requireInvalid(t, err, wantField)
-	if !strings.Contains(ve.Rule, wantRulePart) {
-		t.Fatalf("validation rule = %q; want it to mention %q", ve.Rule, wantRulePart)
-	}
-	return ve
-}

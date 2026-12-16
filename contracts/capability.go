@@ -4,9 +4,6 @@ package contracts
 
 import (
 	"fmt"
-	"strings"
-	"unicode"
-	"unicode/utf8"
 )
 
 // MaxCapabilityAliasBytes bounds a capability or tool display alias. An alias
@@ -16,9 +13,9 @@ import (
 const MaxCapabilityAliasBytes = 64
 
 // CapabilityToolRef is the canonical identity of one capability tool in
-// authorization, audit and fingerprint records. Version is an opaque release
-// version string, not an integer; Digest is the canonical prefixed SHA-256 of
-// the reviewed tool definition. A display alias is not part of this identity.
+// authorization, audit and fingerprint records. Version and Digest are opaque
+// non-empty strings: version is not an integer and digest spelling is not
+// interpreted here. A display alias is not part of this identity.
 type CapabilityToolRef struct {
 	ServerID string `json:"server_id"`
 	Version  string `json:"version"`
@@ -26,43 +23,29 @@ type CapabilityToolRef struct {
 	Digest   string `json:"digest"`
 }
 
-// Validate checks that every identity field is present and control-free and
-// that Digest uses the canonical "sha256:<64 lowercase hex>" spelling. It
-// places no integer or semantic-version grammar on Version.
+// Validate checks only that all four identity fields are non-empty opaque
+// strings. It imposes no digest grammar and no integer or semantic-version
+// grammar on Version.
 func (r CapabilityToolRef) Validate() error {
-	if err := validateLabel("server_id", r.ServerID); err != nil {
+	if err := required("server_id", r.ServerID); err != nil {
 		return err
 	}
-	if err := validateLabel("version", r.Version); err != nil {
+	if err := required("version", r.Version); err != nil {
 		return err
 	}
-	if err := validateLabel("tool_name", r.ToolName); err != nil {
+	if err := required("tool_name", r.ToolName); err != nil {
 		return err
 	}
-	if !isPrefixedSHA256(r.Digest) {
-		return invalid("digest", `must be "sha256:" followed by 64 lowercase hex digits`)
-	}
-	return nil
+	return required("digest", r.Digest)
 }
 
-// ValidateCapabilityAlias checks display alias text: absent (empty) is valid,
-// otherwise the alias must be non-blank valid UTF-8, at most
-// MaxCapabilityAliasBytes bytes, and control-free.
+// ValidateCapabilityAlias checks only the display alias byte bound: absent
+// (empty) is valid and any value of at most MaxCapabilityAliasBytes bytes is
+// valid. Alias text is otherwise opaque; no encoding, blank or control rule is
+// imposed here.
 func ValidateCapabilityAlias(alias string) error {
-	if alias == "" {
-		return nil
-	}
 	if len(alias) > MaxCapabilityAliasBytes {
 		return invalid("alias", fmt.Sprintf("must be at most %d bytes", MaxCapabilityAliasBytes))
-	}
-	if !utf8.ValidString(alias) {
-		return invalid("alias", "must be valid UTF-8")
-	}
-	if strings.TrimSpace(alias) == "" {
-		return invalid("alias", "must not be blank when present")
-	}
-	if strings.IndexFunc(alias, unicode.IsControl) >= 0 {
-		return invalid("alias", "must not contain control characters")
 	}
 	return nil
 }

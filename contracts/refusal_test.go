@@ -44,7 +44,12 @@ func TestRefusalCodesAreTheFrozenFive(t *testing.T) {
 }
 
 func TestUnknownRefusalCodeIsNotValid(t *testing.T) {
-	for _, wire := range []string{"", "unknown", "bogus", "Invalid", "invalid ", "invalid/operation_mismatch", "refused", "error"} {
+	for _, wire := range []string{
+		"", "unknown", "bogus", "Invalid", "invalid ", "invalid/operation_mismatch", "refused", "error",
+		// M3 development and client-429 extension codes are not members of the
+		// frozen turn/run/session-input five-code set.
+		"cancelled", "not_configured", "capacity_denied",
+	} {
 		if contracts.RefusalCode(wire).Valid() {
 			t.Errorf("%q: Valid() = true; want false", wire)
 		}

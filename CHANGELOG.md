@@ -5,5 +5,12 @@
 - Add the neutral `contracts` wire vocabulary (run events and states, refusal
   codes, review evidence identifiers, gate and verification statuses,
   `CapabilityToolRef`, managed-call v1 error codes and results) with
-  validation and contract tests.
+  light structural validation and contract tests. This is a contract candidate
+  only; no consumer module imports it yet.
+- Narrow the candidate after review: `CapabilityToolRef` version and digest are
+  opaque non-empty strings and the alias checks only its 64-byte limit; split
+  the four-value `GateVerification` from the six-value `VerificationStatus`;
+  keep review evidence to vocabulary and structures only (review-packet
+  validation and bounds stay in `m3review`); document provenance and the
+  current Client unknown-event wiring gap.
 - Local Go module bootstrap; `primitives/` remains a placeholder.

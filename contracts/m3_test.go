@@ -15,14 +15,14 @@ func TestGateStatusVocabularyIsPinned(t *testing.T) {
 		status contracts.GateStatus
 		wire   string
 	}{
-		{contracts.GateRunning, "running"},
-		{contracts.GatePrecheckFailed, "precheck_failed"},
-		{contracts.GatePrecheckError, "precheck_error"},
-		{contracts.GateAwaitingReview, "awaiting_review"},
-		{contracts.GateVerificationError, "verification_error"},
-		{contracts.GateRunStopped, "run_stopped"},
-		{contracts.GateRunFailed, "run_failed"},
-		{contracts.GateRunUnknown, "run_unknown"},
+		{contracts.GateStatusRunning, "running"},
+		{contracts.GateStatusPrecheckFailed, "precheck_failed"},
+		{contracts.GateStatusPrecheckError, "precheck_error"},
+		{contracts.GateStatusAwaitingReview, "awaiting_review"},
+		{contracts.GateStatusVerificationError, "verification_error"},
+		{contracts.GateStatusRunStopped, "run_stopped"},
+		{contracts.GateStatusRunFailed, "run_failed"},
+		{contracts.GateStatusRunUnknown, "run_unknown"},
 	}
 	wantOrder := make([]contracts.GateStatus, 0, len(tests))
 	for _, tc := range tests {
@@ -42,12 +42,42 @@ func TestGateStatusVocabularyIsPinned(t *testing.T) {
 	}
 	got := contracts.GateStatuses()
 	got[0] = "mutated"
-	if contracts.GateStatuses()[0] != contracts.GateRunning {
+	if contracts.GateStatuses()[0] != contracts.GateStatusRunning {
 		t.Fatal("GateStatuses() exposes the package slice")
 	}
 	for _, wire := range []string{"", "awaiting_review ", "passed", "completed", "precheck_fail"} {
 		if contracts.GateStatus(wire).Valid() {
 			t.Errorf("%q: Valid() = true; want false", wire)
+		}
+	}
+}
+
+func TestGateVerificationVocabularyIsPinned(t *testing.T) {
+	tests := []struct {
+		value contracts.GateVerification
+		wire  string
+	}{
+		{contracts.GateVerificationPassed, "passed"},
+		{contracts.GateVerificationFailed, "failed"},
+		{contracts.GateVerificationNotRun, "not_run"},
+		{contracts.GateVerificationError, "error"},
+	}
+	for _, tc := range tests {
+		if string(tc.value) != tc.wire {
+			t.Errorf("GateVerification = %q; want wire %q", tc.value, tc.wire)
+		}
+		if !tc.value.Valid() {
+			t.Errorf("%q: Valid() = false; want true", tc.value)
+		}
+	}
+	if len(tests) != 4 {
+		t.Fatalf("gate verification vocabulary size = %d; want 4", len(tests))
+	}
+	// timed_out, cancelled and unknown belong to VerificationStatus, not to the
+	// four-value gate field.
+	for _, wire := range []string{"", "ok", "Passed", "passed ", "timed_out", "cancelled", "unknown"} {
+		if contracts.GateVerification(wire).Valid() {
+			t.Errorf("%q: GateVerification.Valid() = true; want false", wire)
 		}
 	}
 }
@@ -63,7 +93,6 @@ func TestVerificationStatusVocabularyIsPinned(t *testing.T) {
 		{contracts.VerificationCancelled, "cancelled"},
 		{contracts.VerificationNotRun, "not_run"},
 		{contracts.VerificationUnknown, "unknown"},
-		{contracts.VerificationError, "error"},
 	}
 	for _, tc := range tests {
 		if string(tc.status) != tc.wire {
@@ -73,29 +102,35 @@ func TestVerificationStatusVocabularyIsPinned(t *testing.T) {
 			t.Errorf("%q: Valid() = false; want true", tc.status)
 		}
 	}
-	if len(tests) != 7 {
-		t.Fatalf("verification vocabulary size = %d; want 7", len(tests))
+	if len(tests) != 6 {
+		t.Fatalf("verification status vocabulary size = %d; want 6", len(tests))
 	}
-	for _, wire := range []string{"", "ok", "pass", "Passed", "not-run", "timeout"} {
+	// error is a gate-only value and not one of the six fixed-verification
+	// outcome values.
+	for _, wire := range []string{"", "error", "ok", "pass", "Passed", "not-run", "timeout"} {
 		if contracts.VerificationStatus(wire).Valid() {
-			t.Errorf("%q: Valid() = true; want false", wire)
+			t.Errorf("%q: VerificationStatus.Valid() = true; want false", wire)
 		}
 	}
 }
 
 func TestGateValidation(t *testing.T) {
 	valid := contracts.Gate{
-		Status:       contracts.GateAwaitingReview,
+		Status:       contracts.GateStatusAwaitingReview,
 		Reason:       "prepared",
-		Verification: contracts.VerificationPassed,
+		Verification: contracts.GateVerificationPassed,
 	}
 	if err := valid.Validate(); err != nil {
 		t.Fatalf("valid gate refused: %v", err)
 	}
-	noReason := valid
-	noReason.Reason = ""
-	if err := noReason.Validate(); err != nil {
-		t.Fatalf("gate without optional reason refused: %v", err)
+	// Reason is not closed or validated by this package; Validate does not
+	// inspect it.
+	for _, reason := range []string{"", "   ", "any host reason text", "reason with spaces and punctuation!"} {
+		gate := valid
+		gate.Reason = reason
+		if err := gate.Validate(); err != nil {
+			t.Errorf("reason %q must not make the gate invalid: %v", reason, err)
+		}
 	}
 	tests := []struct {
 		name   string
@@ -106,8 +141,15 @@ func TestGateValidation(t *testing.T) {
 		{"unknown status", "status", func(g *contracts.Gate) { g.Status = "approved" }},
 		{"missing verification", "verification", func(g *contracts.Gate) { g.Verification = "" }},
 		{"unknown verification", "verification", func(g *contracts.Gate) { g.Verification = "ok" }},
-		{"blank reason", "reason", func(g *contracts.Gate) { g.Reason = "   " }},
-		{"control char in reason", "reason", func(g *contracts.Gate) { g.Reason = "run\nfailed" }},
+		{"verification timed_out rejected by gate", "verification", func(g *contracts.Gate) {
+			g.Verification = contracts.GateVerification(contracts.VerificationTimedOut)
+		}},
+		{"verification cancelled rejected by gate", "verification", func(g *contracts.Gate) {
+			g.Verification = contracts.GateVerification(contracts.VerificationCancelled)
+		}},
+		{"verification unknown rejected by gate", "verification", func(g *contracts.Gate) {
+			g.Verification = contracts.GateVerification(contracts.VerificationUnknown)
+		}},
 	}
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
@@ -120,9 +162,9 @@ func TestGateValidation(t *testing.T) {
 
 func TestGateJSONFieldNamesArePinned(t *testing.T) {
 	gate := contracts.Gate{
-		Status:       contracts.GateAwaitingReview,
+		Status:       contracts.GateStatusAwaitingReview,
 		Reason:       "prepared",
-		Verification: contracts.VerificationPassed,
+		Verification: contracts.GateVerificationPassed,
 	}
 	raw, err := json.Marshal(gate)
 	if err != nil {
@@ -145,7 +187,10 @@ func TestGateJSONFieldNamesArePinned(t *testing.T) {
 			t.Errorf("JSON %s = %q; want %q", name, fields[name], value)
 		}
 	}
-	minimal, err := json.Marshal(contracts.Gate{Status: contracts.GateRunning, Verification: contracts.VerificationNotRun})
+	minimal, err := json.Marshal(contracts.Gate{
+		Status:       contracts.GateStatusRunning,
+		Verification: contracts.GateVerificationNotRun,
+	})
 	if err != nil {
 		t.Fatalf("marshal minimal gate: %v", err)
 	}

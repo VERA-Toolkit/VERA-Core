@@ -1,28 +1,43 @@
 // SPDX-License-Identifier: Apache-2.0
 
-// Package contracts is the neutral wire vocabulary shared by VERA modules.
+// Package contracts is the neutral wire vocabulary candidate shared across
+// VERA modules.
 //
-// It defines wire-level Go types, constants and validation for the run event
-// and state vocabulary, refusal codes, human-review evidence identifiers,
-// controlled-change gate statuses, the CapabilityToolRef identity and the
-// frozen managed-call v1 result and error codes. The package owns no domain
-// behavior: no service, runtime, authorization, persistence or HTTP handling
-// lives here, and it depends only on the standard library.
+// Scope: types, constants and light structural validation for the run event
+// envelope and event/run/stop vocabularies, refusal codes, review evidence
+// identifiers and structures, controlled-change gate and verification
+// vocabularies, the CapabilityToolRef identity, and the frozen managed-call
+// v1 result and error codes. It owns no domain rules, review-packet
+// validation, normalization, persistence, transport or authorization, and
+// depends only on the standard library.
 //
-// # Forward compatibility
+// # Provenance and status
 //
-// Closed vocabularies (run states, refusal codes, evidence kinds, gate and
-// verification statuses, managed-call error codes) reject values they do not
-// define. Event types are deliberately different: a consumer must accept an
-// unknown event type as a forward-compatible non-terminal event, preserve its
-// payload, and keep reading. EventType.Terminal reports true only for the four
-// known terminal types; an unknown type is never terminal. An envelope is still
+// This branch is a contract candidate: vera-agent, vera-client and vera-router
+// do not import it yet. Most constants are extracted from the current Agent
+// and Client wire dictionaries; the managed-call codes/results mirror the
+// frozen docs/specs/managed-call-v1-wire.md spec; unknown-event pass-through
+// is a target contract rule. contracts/README.md records provenance per
+// vocabulary and the known wiring gaps. In particular, the current vera-client
+// runwire has an 11-type closed event set and runstream.go returns
+// ErrStreamProtocol for an unknown event type; that gap must be closed by the
+// wiring task.
+//
+// # Forward compatibility (target contract)
+//
+// Closed vocabularies reject values they do not define. Event types are
+// deliberately open: under the target contract a consumer accepts an unknown
+// event type as forward-compatible and non-terminal, preserves its payload and
+// keeps reading. EventType.Terminal reports true only for the four known
+// terminal types; an unknown type is never terminal. The envelope is still
 // validated structurally (required identity fields, positive seq, matching
 // event_id, well-formed optional fields).
 //
 // # Validation
 //
-// Validate methods and functions return *ValidationError wrapping ErrInvalid.
-// Callers use errors.Is(err, ErrInvalid) and errors.As to classify a failure
-// and locate the offending JSON field.
+// Validate methods return *ValidationError wrapping ErrInvalid. Callers use
+// errors.Is(err, ErrInvalid) and errors.As to classify a failure and locate the
+// offending JSON field. Validation is limited to structural checks; domain
+// rules (review-packet bounds, digest grammars, reason vocabularies) stay in
+// their owning modules.
 package contracts

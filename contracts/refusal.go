@@ -3,12 +3,16 @@
 package contracts
 
 // RefusalCode is the closed five-code refusal vocabulary of the turn/run and
-// session-input contract. The wire also carries a narrower bounded reason
-// label next to the code; reason labels are endpoint-specific and are not
-// closed by this package. Wider local development surfaces may emit extension
-// codes outside this frozen set; consumers must treat an unrecognized code as
-// an unclassified refusal, never as success and never by rewriting it into one
-// of the five.
+// session-input contract only. The wire also carries a narrower reason label
+// next to the code; reason labels are endpoint-specific and are not closed by
+// this package.
+//
+// Codes outside this set are not members of it. The M3 development surface
+// uses the extension codes "cancelled" and "not_configured", and the client
+// synthesizes "capacity_denied" for a 429 answer; all of those are extensions
+// outside this frozen five-code set. Consumers must treat an unrecognized code
+// as an unclassified refusal, never as success and never by rewriting it into
+// one of the five.
 type RefusalCode string
 
 const (

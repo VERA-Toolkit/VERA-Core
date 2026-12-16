@@ -12,14 +12,14 @@ import (
 
 func validCapabilityRef() contracts.CapabilityToolRef {
 	return contracts.CapabilityToolRef{
-		ServerID: "mcp://server-alpha",
+		ServerID: "server-alpha",
 		Version:  "2026-07-28",
 		ToolName: "read_file",
-		Digest:   "sha256:" + validHex,
+		Digest:   "opaque digest value; not a hash grammar",
 	}
 }
 
-func TestCapabilityToolRefValidation(t *testing.T) {
+func TestCapabilityToolRefRequiresOnlyNonEmptyFields(t *testing.T) {
 	if err := validCapabilityRef().Validate(); err != nil {
 		t.Fatalf("valid CapabilityToolRef refused: %v", err)
 	}
@@ -29,14 +29,9 @@ func TestCapabilityToolRefValidation(t *testing.T) {
 		mutate func(*contracts.CapabilityToolRef)
 	}{
 		{"missing server_id", "server_id", func(r *contracts.CapabilityToolRef) { r.ServerID = "" }},
-		{"blank server_id", "server_id", func(r *contracts.CapabilityToolRef) { r.ServerID = "  " }},
-		{"control char in server_id", "server_id", func(r *contracts.CapabilityToolRef) { r.ServerID = "server\none" }},
 		{"missing version", "version", func(r *contracts.CapabilityToolRef) { r.Version = "" }},
-		{"blank version", "version", func(r *contracts.CapabilityToolRef) { r.Version = "\t" }},
-		{"control char in version", "version", func(r *contracts.CapabilityToolRef) { r.Version = "v1\n" }},
 		{"missing tool_name", "tool_name", func(r *contracts.CapabilityToolRef) { r.ToolName = "" }},
-		{"blank tool_name", "tool_name", func(r *contracts.CapabilityToolRef) { r.ToolName = "   " }},
-		{"control char in tool_name", "tool_name", func(r *contracts.CapabilityToolRef) { r.ToolName = "read\tfile" }},
+		{"missing digest", "digest", func(r *contracts.CapabilityToolRef) { r.Digest = "" }},
 	}
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
@@ -47,34 +42,31 @@ func TestCapabilityToolRefValidation(t *testing.T) {
 	}
 }
 
-func TestCapabilityToolRefVersionIsOpaque(t *testing.T) {
-	for _, version := range []string{"1", "7", "2026-07-28", "v1.2.3+build.4", "release-7", "latest"} {
+func TestCapabilityToolRefFieldsAreOpaque(t *testing.T) {
+	// Version is an opaque string: no integer or semantic-version grammar.
+	for _, version := range []string{"1", "7", "2026-07-28", "v1.2.3+build.4", "release-7", "latest", "not a version"} {
 		ref := validCapabilityRef()
 		ref.Version = version
 		if err := ref.Validate(); err != nil {
 			t.Errorf("opaque version %q refused: %v", version, err)
 		}
 	}
-}
-
-func TestCapabilityToolRefRejectsNonCanonicalDigest(t *testing.T) {
-	bad := []string{
-		"",
-		validHex,
-		"sha256:",
-		"sha256:" + validHex[:63],
-		"sha256:" + validHex + "0",
-		"sha256:" + strings.ToUpper(validHex),
-		"SHA256:" + validHex,
-		"sha512:" + validHex,
-		"sha256:" + strings.Repeat("g", 64),
-		"sha256:" + validHex + " ",
-		" sha256:" + validHex,
-	}
-	for _, digest := range bad {
+	// Digest is an opaque non-empty string: no sha256/hex prefix, length or
+	// case rule is imposed by this package.
+	for _, digest := range []string{
+		"x",
+		"deadbeef",
+		"sha256:" + strings.Repeat("0", 64),
+		"sha256:" + strings.Repeat("A", 64),
+		"not a digest",
+		"A/B",
+		"sha1:legacy",
+	} {
 		ref := validCapabilityRef()
 		ref.Digest = digest
-		requireInvalid(t, ref.Validate(), "digest")
+		if err := ref.Validate(); err != nil {
+			t.Errorf("opaque digest %q refused: %v", digest, err)
+		}
 	}
 }
 
@@ -114,22 +106,28 @@ func TestCapabilityToolRefJSONIsIdentityOnly(t *testing.T) {
 	}
 }
 
-func TestValidateCapabilityAlias(t *testing.T) {
+func TestValidateCapabilityAliasChecksOnlyByteLength(t *testing.T) {
 	if contracts.MaxCapabilityAliasBytes != 64 {
 		t.Fatalf("MaxCapabilityAliasBytes = %d; want 64", contracts.MaxCapabilityAliasBytes)
 	}
-	for _, alias := range []string{"", "Read File", strings.Repeat("a", 64), strings.Repeat("能", 21)} {
+	// Only the 64-byte limit is enforced; alias text is otherwise opaque.
+	for _, alias := range []string{
+		"",
+		"Read File",
+		strings.Repeat("a", 64),
+		strings.Repeat("能", 21), // 63 UTF-8 bytes
+		"   ",
+		"line\nbreak",
+		"\xff\xfe",
+	} {
 		if err := contracts.ValidateCapabilityAlias(alias); err != nil {
-			t.Errorf("valid alias %q refused: %v", alias, err)
+			t.Errorf("alias within 64 bytes refused: %q: %v", alias, err)
 		}
 	}
 	bad := []string{
 		strings.Repeat("a", 65),
 		strings.Repeat("能", 22), // 66 UTF-8 bytes
-		"   ",
-		"line\nbreak",
-		"nul\x00byte",
-		"\xff\xfe",
+		strings.Repeat("\xff", 65),
 	}
 	for _, alias := range bad {
 		requireInvalid(t, contracts.ValidateCapabilityAlias(alias), "alias")

@@ -44,23 +44,11 @@ func validateLabel(field, value string) error {
 	return nil
 }
 
-// isLowerHexSHA256 reports whether s is exactly 64 lowercase hex digits.
-func isLowerHexSHA256(s string) bool {
-	if len(s) != 64 {
-		return false
+// required checks only that an opaque wire value is present (non-empty). It
+// deliberately imposes no grammar, encoding or content rule on the value.
+func required(field, value string) error {
+	if value == "" {
+		return invalid(field, "required")
 	}
-	for i := 0; i < len(s); i++ {
-		c := s[i]
-		if (c < '0' || c > '9') && (c < 'a' || c > 'f') {
-			return false
-		}
-	}
-	return true
-}
-
-// isPrefixedSHA256 reports whether s is "sha256:" followed by 64 lowercase
-// hex digits, the canonical prefixed content-digest spelling used on the wire.
-func isPrefixedSHA256(s string) bool {
-	const prefix = "sha256:"
-	return strings.HasPrefix(s, prefix) && isLowerHexSHA256(strings.TrimPrefix(s, prefix))
+	return nil
 }
