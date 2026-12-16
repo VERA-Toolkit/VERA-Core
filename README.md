@@ -2,7 +2,7 @@
 
 **VERA 的共享构件与中性合同模块。**
 
-`contracts/` 提供跨模块共享的 wire 词汇、Go 类型、常量与轻量结构校验；`primitives/` 仍是占位。这里没有服务、运行时、授权、持久化或 UI。
+`contracts/` 提供跨模块共享的 wire 词汇、Go 类型、常量与轻量结构校验；`primitives/` 仍是占位。这里没有服务、运行时、授权实现、持久化或 UI（CA-1 仅提供中性授权合同接口与值类型）。
 
 **状态：合同候选。** `vera-agent`、`vera-client`、`vera-router` 尚未 import 本包；在真实 consumer 接线并用真实 fixture 验证之前，本分支不完成 Candidate #3。每项词汇的 provenance（当前实现事实 / 冻结 spec / 未来目标）与已知接线 GAP 见 [`contracts/README.md`](contracts/README.md)。
 
@@ -24,6 +24,7 @@ bash scripts/check.sh   # gofmt / vet / test / build（GOWORK=off）
   - 五类人工审查证据标识、证据状态、审查决定、证据引用与候选键结构（证据包校验、边界与规范化仍归 `m3review`）；
   - 受控变更 gate 状态（8）、gate verification 4 值与固定验证结果 6 值（两个维度分开，`Gate.Validate` 只接受 4 值）；
   - `CapabilityToolRef` 规范身份（四字段均为不透明非空字符串，不校验 digest 格式）与展示别名 64 字节上限；
+  - CA-1 能力授权中性合同：`TrustedCaller`、`TrustedActor`、`AuthorizationDecision`、八值闭集 `AuthorizationReason`、`CapabilityAuthorizer` 接口与不透明 `ReleaseID`/`ReviewID`/`GrantID`/`RevocationID`；只冻结形状与 JSON 名，不含授权判定、角色规则、存储或运行时接线；
   - 受管调用 v1 冻结错误码 13 个与结果值 5 个（当前 Router 只实现其中一部分，`acknowledged` 尚无实现）。
 
 接口、兼容规则与边界见 [`contracts/README.md`](contracts/README.md)。
@@ -36,7 +37,7 @@ bash scripts/check.sh   # gofmt / vet / test / build（GOWORK=off）
 
 ## Limits and non-goals
 
-- 不实现服务、运行时、授权、持久化或 UI。
+- 不实现服务、运行时、授权判定/执行、持久化或 UI（仅含中性授权合同接口与值类型）。
 - 不放领域逻辑、HTTP 处理、存储或策略判定。
 - 发布边界未确认前不承诺外部发布；工作区内 consumer 可按本批合同接线，接线后的类型/service 迁移另行评审。
 

@@ -6,18 +6,23 @@ Neutral wire contract **candidate**:
 **Status: contract candidate only.** No consumer (`vera-agent`, `vera-client`,
 `vera-router`) imports this package yet and no runtime behavior changes here.
 This branch does not complete Candidate #3 until the consumers are wired and
-verified against real fixtures. See the GAP below.
+verified against real fixtures. See the GAP below. CA-1 adds only the neutral
+capability-authorizer shapes and interface; the `vera-capability` authority
+implementation, storage and runtime wiring are not part of this module.
 
 The package owns only cross-module wire vocabulary, Go types, constants and
 light structural validation. It owns no domain rules, review-packet validation,
-normalization, digest grammars, persistence or transport, and depends only on
-the standard library.
+normalization, digest grammars, persistence, transport or authorization
+decisions/enforcement, and depends only on the standard library.
 
 ## Provenance
 
 - **Current implementation fact**: extracted from the current Agent, Client or
   Router source in this repository.
 - **Frozen spec**: copied from a frozen specification document.
+- **Design proposal (not frozen)**: proposed shapes in a design document that
+  still await a lead/owner decision; the design document alone does not freeze
+  them.
 - **Proposed target**: a proposed contract direction that current consumers do not implement yet; it is pending wiring implementation and owner confirmation (or the final wiring decision).
 
 | Vocabulary | Provenance | Notes |
@@ -32,6 +37,8 @@ the standard library.
 | GateStatus (8), GateVerification (4) | Current Agent `devhttp/m3run.go` gate wire | A gate carries only these four verification values. |
 | VerificationStatus (6) | Current Agent `m3verify` fixed-verification outcome | Different dimension from GateVerification: includes `timed_out`, `cancelled`, `unknown`; `error` is gate-only. |
 | CapabilityToolRef, alias limit | Frozen spec F2 (`docs/specs/sl1-sl3-self-bootstrap.md`) shape | `server_id`, `version`, `tool_name`, `digest` are opaque non-empty strings; version is not an integer; digest has no grammar in core; alias checks only the 64-byte limit. No capability-authority consumer exists yet. |
+| TrustedCaller, TrustedActor | CA-1 assignment frozen contract slice (2026-12-16), derived with deviations from non-frozen design proposal `docs/specs/capability-authority-first-slice.md` v2.1 §3.1 (pending lead/owner decision) | Neutral value shapes only: `TrustedCaller{subject, roles, scope}` and `TrustedActor{subject, roles}`. Adding `TrustedActor` to contracts is a controlled CA-1 increment: the design proposal places governance `TrustedActor` in `vera-capability`; CA-2 must alias/reuse this contracts type and must not define a second `TrustedActor` shape (see CA-1 freeze notes below). No authentication, role rules or governance interface in core. JSON names are CA-1-frozen serialization names, not an inbound model/HTTP decode shape. |
+| CapabilityAuthorizer, AuthorizationDecision, AuthorizationReason (8), ReleaseID/ReviewID/GrantID/RevocationID | CA-1 assignment frozen contract slice (2026-12-16), derived with deviations from non-frozen design proposal `docs/specs/capability-authority-first-slice.md` v2.1 §2.3, §3.1 (pending lead/owner decision) | Read-side contract only: `Authorize(ctx, caller, ref, subKey) (AuthorizationDecision, error)`. Reasons are the closed eight-value set `allowed` plus the seven `capability_*` refusal codes named by §2.3. IDs are opaque strings. Decision JSON binds `ref` and `sub_key` and carries matched IDs with `omitempty`; these JSON tags are CA-1-frozen outbound serialization names, not an inbound model/HTTP decode shape. No authority implementation, storage or runtime wiring in core. |
 | ManagedCallErrorCode (13), ManagedCallResult (5) | Frozen spec `docs/specs/managed-call-v1-wire.md` sections 3 and 5 | Current Router emits only 4 results (`acknowledged` is not implemented) and 7 of 13 codes; see below. |
 
 ### Refusal scope and extension codes
@@ -98,6 +105,105 @@ normalization, accept/reject completeness, candidate-key digest grammar and
 gate reason vocabularies. Those remain owned by `m3review`, `m3workspace`,
 the M3 host and the frozen specs.
 
+## Capability authorizer contracts (CA-1, frozen candidate shapes)
+
+CA-1 adds neutral value types and one read-side interface for the capability
+authority slice. Nothing here implements, seeds or enforces an authorization
+authority.
+
+Provenance: these shapes are derived, with the deviations recorded below, from
+`docs/specs/capability-authority-first-slice.md` v2.1, which is a **design
+proposal (not frozen; pending lead/owner decision)**. The frozen contract slice
+is this CA-1 assignment dated 2026-12-16; the design document alone does not
+freeze it. There is no current runtime implementation fact for these shapes yet
+in this workspace: no `vera-capability` module, authority implementation or
+runtime consumer is wired here. Main-repository spec/ADR errata remain to be
+supplemented.
+
+- `TrustedCaller{Subject, Roles, Scope}` (JSON `subject`, `roles`, `scope`):
+  host-authenticated runtime identity. Subject/Roles are the host service
+  principal and its granted roles; Scope is the trusted per-run/task scope.
+  None of the fields is model-reported and this package performs no
+  authentication or scope parsing.
+- `TrustedActor{Subject, Roles}` (JSON `subject`, `roles`): host-authenticated
+  governance write-side actor shape, deliberately separate from
+  `TrustedCaller`. Runtime code holds only `CapabilityAuthorizer`, never a
+  governance interface.
+- `CapabilityAuthorizer`: `Authorize(ctx context.Context, caller TrustedCaller,
+  ref CapabilityToolRef, subKey string) (AuthorizationDecision, error)`.
+  Read-only and side-effect free; implementations read current committed
+  authority facts on each call. `CapabilityToolRef` is reused, not duplicated.
+- `AuthorizationDecision` (JSON `allowed`, `reason`, `grant_id`, `release_id`,
+  `review_id`, `observed_at`, `ref`, `sub_key`): one decision bound to the exact
+  ref and `sub_key` it was made for. `ref` uses the existing
+  `CapabilityToolRef` four-field JSON object. The matched IDs are optional on
+  the wire (`omitempty`): a deny names only objects that were actually
+  determined, never invented matches. `ObservedAt` is the authority's evidence
+  time as RFC 3339 JSON. The zero value is not an allow decision.
+- `AuthorizationReason`: closed eight-value vocabulary used by
+  `AuthorizationDecision.Reason`: `allowed`, `capability_release_unknown`,
+  `capability_release_revoked`, `capability_review_missing`,
+  `capability_review_rejected`, `capability_review_expired`,
+  `capability_grant_missing`, `capability_grant_revoked`. These are the
+  decision reasons named by section 2.3 of the design. The runflow and
+  synthetic-result reasons `capability_denied` and `capability_unavailable`
+  are a different vocabulary and are not members of this set.
+- `ReleaseID`, `ReviewID`, `GrantID`, `RevocationID`: distinct opaque string
+  types for caller-visible fact identities. No UUID, prefix, encoding or
+  non-empty grammar is imposed here; authority commands own their input rules.
+
+The JSON tags on these types are CA-1-frozen serialization names for outbound
+decisions and evidence records; they are not an inbound decoding shape for
+model or HTTP payloads. In particular, `TrustedCaller` and `TrustedActor` are
+constructed by the composition root from host identity and must never be
+populated from model or HTTP request input.
+
+Semantic rules stay with `vera-capability` and its runtime callers, not in
+this package: role/self-review/self-grant checks, `sub_key` derivation, lookup
+order and single-snapshot reads, clock source for `ObservedAt`, the
+allow-requires-three-IDs and deny-requires-a-closed-reason invariants,
+fail-closed handling of a nil error with a malformed decision, error
+precedence, and all storage. `AuthorizationReason.Valid` only answers whether
+a value is a member of the closed vocabulary.
+
+### CA-1 freeze notes, deviations and open items
+
+- **`TrustedActor` placement (controlled deviation)**: design proposal
+  section 3.1 says the governance `TrustedActor` is defined in `vera-capability`
+  and kept separate from `TrustedCaller`. The CA-1 assignment directed adding
+  the neutral `{Subject, Roles}` value shape to contracts as a controlled
+  increment. Only that two-field value type was added; no governance
+  interface, command types or role rules are in core. **CA-2 must alias/reuse
+  this contracts type and must not define a second `TrustedActor` shape.**
+- **`AuthorizationDecision.Ref` and `SubKey`**: the section 3.1 minimal snippet
+  lists only `Allowed`, `Reason`, `GrantID`, `ReleaseID`, `ReviewID` and
+  `ObservedAt`. The CA-1 assignment asked the decision to bind the exact
+  `CapabilityToolRef` and `sub_key`; the design's I7 and section 3.4(c) also
+  require that binding. The JSON names match the optional capability evidence
+  block (`ref`, `sub_key`, `allowed`, `reason`, `grant_id`, `release_id`,
+  `review_id`, `observed_at`).
+- **Typed reasons and IDs**: the section 3.1 snippet shows `Reason` and the
+  three matched IDs as plain `string`. CA-1 freezes `Reason` as
+  `AuthorizationReason` and the matched IDs as `GrantID`, `ReleaseID` and
+  `ReviewID`; the JSON encoding is still a string. `TrustedCaller` and
+  `TrustedActor` fields keep the design's plain `string`/`[]string` shapes.
+- **JSON tag scope**: the JSON names are a CA-1-frozen serialization naming,
+  not an inbound model/HTTP decoding contract. They describe outbound decision
+  and evidence records; trusted identity values are built by the composition
+  root.
+- **Open handoff item for CA-0/CA-2**: section 2.3 step 1 says an
+  input-validation failure yields `Allowed=false` with a closed-set refusal
+  code, but the proposal does not name a code for that case. This package does
+  not invent one; the reason vocabulary above contains only the codes the
+  proposal names. The code must be frozen before CA-2 implements step 1.
+- **CA-0 relayed status (no owner/ADR errata on file)**: the CA-1 assignment
+  relays the lead's acceptance (2026-12-16) of the default landing as an
+  independent `vera-capability` Go module/repository and of the first-slice
+  `sub_key` rule `tool:<tool_name>`; no owner/ADR errata document is on file
+  in the workspace. This README records only that relayed status. The main
+  repository spec/ADR errata still need to be supplemented, and the rule
+  itself is not encoded or validated by contracts.
+
 ## Tests
 
 Contract tests pin literal wire spellings, fixed JSON event-envelope vectors,
@@ -105,7 +211,13 @@ the historical literal snapshot comparison (Agent 13 vs Client 11), and the two
 compaction events. The consumer lists in the test are fixed snapshots, not a
 live check of consumer source. Statement coverage of this package is **not**
 fidelity evidence and does not prove consumer compatibility; real consumer
-wiring and fixture verification are still required.
+wiring and fixture verification are still required. CA-1 contract tests pin
+the JSON shapes of `TrustedCaller`, `TrustedActor`, `AuthorizationDecision`
+(allow, deny with unmatched or known IDs, and zero-value variants) and the
+opaque ID types, the closed `AuthorizationReason` set, that a fake can
+implement `CapabilityAuthorizer`, and that non-test package files import only
+the standard library. The fake test is a compile-time
+interface/substitutability check, not evidence of authority behavior.
 
 ## Consuming the package
 
@@ -117,5 +229,6 @@ literals. A module that wants to keep existing exported names can alias them:
 ## Non-goals
 
 No domain state machines, review-packet rules or bounds, digest grammars,
-authorization, persistence, HTTP handlers, tool execution, or generated JSON
-Schema files are included until a real consumer needs them.
+authorization decisions or enforcement, persistence, HTTP handlers, tool
+execution, or generated JSON Schema files are included until a real consumer
+needs them.
