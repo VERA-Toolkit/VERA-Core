@@ -1,8 +1,10 @@
 # VERA-Core
 
-**VERA 的共享构件与合同占位仓。**
+**VERA 的共享构件与中性合同模块。**
 
-当前是引导脚手架：只有包占位与门禁，没有业务行为。
+`contracts/` 提供跨模块共享的 wire 词汇、Go 类型、常量与轻量结构校验；`primitives/` 仍是占位。这里没有服务、运行时、授权、持久化或 UI。
+
+**状态：合同候选。** `vera-agent`、`vera-client`、`vera-router` 尚未 import 本包；在真实 consumer 接线并用真实 fixture 验证之前，本分支不完成 Candidate #3。每项词汇的 provenance（当前实现事实 / 冻结 spec / 未来目标）与已知接线 GAP 见 [`contracts/README.md`](contracts/README.md)。
 
 ## Quickstart
 
@@ -12,19 +14,31 @@
 bash scripts/check.sh   # gofmt / vet / test / build（GOWORK=off）
 ```
 
-包内暂无业务测试，`[no test files]` 是预期结果，不代表功能验收通过。
+`contracts` 的合同测试会运行；`primitives` 暂无测试文件。
 
 ## What it does
 
+- `contracts/`：跨模块共享的 wire 合同，只依赖标准库：
+  - 运行事件类型（拟议目标合同 13 种，含 compaction；其中 4 种终态）、事件信封与身份校验、运行状态、Stop 结果、消息状态；
+  - 限定 turn/run/session-input 的五码拒绝词表 `RefusalCode`（M3 dev 扩展码 `cancelled`/`not_configured` 与 client 429 合成的 `capacity_denied` 不在闭集内）；
+  - 五类人工审查证据标识、证据状态、审查决定、证据引用与候选键结构（证据包校验、边界与规范化仍归 `m3review`）；
+  - 受控变更 gate 状态（8）、gate verification 4 值与固定验证结果 6 值（两个维度分开，`Gate.Validate` 只接受 4 值）；
+  - `CapabilityToolRef` 规范身份（四字段均为不透明非空字符串，不校验 digest 格式）与展示别名 64 字节上限；
+  - 受管调用 v1 冻结错误码 13 个与结果值 5 个（当前 Router 只实现其中一部分，`acknowledged` 尚无实现）。
+
+接口、兼容规则与边界见 [`contracts/README.md`](contracts/README.md)。
+
 - `primitives/`：基础构件占位（暂无接口/行为）。
-- `contracts/`：合同占位（暂无接口/行为）。
+
+**未知事件 GAP**：拟议目标（proposed target，待 wiring 实施并由 owner 确认）是未知非终态事件允许前向透传（不得因未知事件类型拒绝整个流，也不得把它当作终态）。但当前 `vera-client` 的 `runwire.go` 仍是 11 种闭集，`runstream.go` 对未知事件类型返回 `ErrStreamProtocol`。这是待接线 GAP，必须在接线任务中删改该检查与旧测试，并用真实 fixture 验证。其余词表是闭集，未知取值校验失败。
 
 不追加框架、端点、领域模型或跨仓依赖。
 
 ## Limits and non-goals
 
 - 不实现服务、运行时、授权、持久化或 UI。
-- 公共/私有发布边界在单独确认前不承诺；本仓内容不作为其他模块的实现依据。
+- 不放领域逻辑、HTTP 处理、存储或策略判定。
+- 发布边界未确认前不承诺外部发布；工作区内 consumer 可按本批合同接线，接线后的类型/service 迁移另行评审。
 
 ## License
 
