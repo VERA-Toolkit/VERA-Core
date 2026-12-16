@@ -20,11 +20,13 @@
 // do not import it yet. Most constants are extracted from the current Agent
 // and Client wire dictionaries; the managed-call codes/results mirror the
 // frozen docs/specs/managed-call-v1-wire.md spec; the capability-authorizer
-// contracts are frozen CA-1 shapes from
-// docs/specs/capability-authority-first-slice.md v2.1 and have no authority
-// implementation, storage or runtime wiring in this module; unknown-event
-// pass-through is a proposed target rule pending wiring implementation and
-// owner confirmation. contracts/README.md records provenance per
+// contracts freeze the CA-1 assignment slice (2026-12-16), derived with
+// deviations from the non-frozen design proposal
+// docs/specs/capability-authority-first-slice.md v2.1 (pending lead/owner
+// decision), and have no authority implementation, storage or runtime wiring
+// in this module; unknown-event pass-through is a proposed target rule
+// pending wiring implementation and owner confirmation.
+// contracts/README.md records provenance per
 // vocabulary and the known wiring gaps. In particular, the current vera-client
 // runwire has an 11-type closed event set and runstream.go returns
 // ErrStreamProtocol for an unknown event type; that gap must be closed by the
@@ -47,4 +49,8 @@
 // offending JSON field. Validation is limited to structural checks; domain
 // rules (review-packet bounds, digest grammars, reason vocabularies) stay in
 // their owning modules.
+//
+// Capability-authorizer JSON tags are CA-1-frozen serialization names for
+// outbound decisions and evidence records, not an inbound model/HTTP decoding
+// shape; trusted caller and actor values are built by the composition root.
 package contracts

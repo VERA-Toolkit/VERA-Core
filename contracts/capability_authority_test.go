@@ -223,6 +223,64 @@ func TestAuthorizationDecisionJSONShapeDenyOmitsUnmatchedIDs(t *testing.T) {
 	}
 }
 
+func TestAuthorizationDecisionJSONShapeDenyWithKnownGrantID(t *testing.T) {
+	decision := contracts.AuthorizationDecision{
+		Allowed:    false,
+		Reason:     contracts.AuthorizationReasonGrantRevoked,
+		GrantID:    "grant-001",
+		ReleaseID:  "release-001",
+		ObservedAt: fixedObservedAt(),
+		Ref:        validCapabilityRef(),
+		SubKey:     "tool:read_file",
+	}
+	raw, err := json.Marshal(decision)
+	if err != nil {
+		t.Fatalf("marshal: %v", err)
+	}
+	const want = `{"allowed":false,"reason":"capability_grant_revoked","grant_id":"grant-001","release_id":"release-001","observed_at":"2026-12-16T05:04:03Z","ref":{"server_id":"server-alpha","version":"2026-07-28","tool_name":"read_file","digest":"opaque digest value; not a hash grammar"},"sub_key":"tool:read_file"}`
+	if string(raw) != want {
+		t.Fatalf("deny decision with known grant JSON = %s; want %s", raw, want)
+	}
+	var fields map[string]json.RawMessage
+	if err := json.Unmarshal(raw, &fields); err != nil {
+		t.Fatalf("unmarshal fields: %v", err)
+	}
+	if string(fields["grant_id"]) != `"grant-001"` {
+		t.Errorf("known grant_id = %s; want \"grant-001\"", fields["grant_id"])
+	}
+	if _, ok := fields["review_id"]; ok {
+		t.Errorf("unknown review_id was not omitted: %s", raw)
+	}
+}
+
+func TestAuthorizationDecisionZeroValueJSON(t *testing.T) {
+	var decision contracts.AuthorizationDecision
+	if decision.Allowed || decision.Reason.Valid() {
+		t.Fatalf("zero decision = %+v; want not allowed and no valid reason", decision)
+	}
+	raw, err := json.Marshal(decision)
+	if err != nil {
+		t.Fatalf("marshal zero decision: %v", err)
+	}
+	const want = `{"allowed":false,"reason":"","observed_at":"0001-01-01T00:00:00Z","ref":{"server_id":"","version":"","tool_name":"","digest":""},"sub_key":""}`
+	if string(raw) != want {
+		t.Fatalf("zero decision JSON = %s; want %s", raw, want)
+	}
+	var fields map[string]json.RawMessage
+	if err := json.Unmarshal(raw, &fields); err != nil {
+		t.Fatalf("unmarshal fields: %v", err)
+	}
+	for _, name := range []string{"grant_id", "release_id", "review_id"} {
+		if _, ok := fields[name]; ok {
+			t.Errorf("empty %s was not omitted from zero decision: %s", name, raw)
+		}
+	}
+}
+
+// The fake below proves only that CapabilityAuthorizer is a plain interface a
+// test double can implement: the compile-time assertion is the interface
+// check, and the forwarding/error tests show values cross it unchanged. These
+// tests are not evidence of any authority behavior.
 type fakeCapabilityAuthorizer struct {
 	calls    int
 	caller   contracts.TrustedCaller
