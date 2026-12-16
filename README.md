@@ -24,7 +24,7 @@ bash scripts/check.sh   # gofmt / vet / test / build（GOWORK=off）
   - 五类人工审查证据标识、证据状态、审查决定、证据引用与候选键结构（证据包校验、边界与规范化仍归 `m3review`）；
   - 受控变更 gate 状态（8）、gate verification 4 值与固定验证结果 6 值（两个维度分开，`Gate.Validate` 只接受 4 值）；
   - `CapabilityToolRef` 规范身份（四字段均为不透明非空字符串，不校验 digest 格式）与展示别名 64 字节上限；
-  - CA-1 能力授权中性合同：`TrustedCaller`、`TrustedActor`、`AuthorizationDecision`、八值闭集 `AuthorizationReason`、`CapabilityAuthorizer` 接口与不透明 `ReleaseID`/`ReviewID`/`GrantID`/`RevocationID`；只冻结形状与 JSON 名，不含授权判定、角色规则、存储或运行时接线；
+  - CA-1 能力授权中性合同：`TrustedCaller`、`TrustedActor`、`AuthorizationDecision`、九值闭集 `AuthorizationReason`（原八值 + `capability_input_invalid` errata）、`CapabilityAuthorizer` 接口与不透明 `ReleaseID`/`ReviewID`/`GrantID`/`RevocationID`；只冻结形状与 JSON 名，不含授权判定、角色规则、存储或运行时接线；
   - 受管调用 v1 冻结错误码 13 个与结果值 5 个（当前 Router 只实现其中一部分，`acknowledged` 尚无实现）。
 
 接口、兼容规则与边界见 [`contracts/README.md`](contracts/README.md)。

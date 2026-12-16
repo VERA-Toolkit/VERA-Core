@@ -38,7 +38,7 @@ decisions/enforcement, and depends only on the standard library.
 | VerificationStatus (6) | Current Agent `m3verify` fixed-verification outcome | Different dimension from GateVerification: includes `timed_out`, `cancelled`, `unknown`; `error` is gate-only. |
 | CapabilityToolRef, alias limit | Frozen spec F2 (`docs/specs/sl1-sl3-self-bootstrap.md`) shape | `server_id`, `version`, `tool_name`, `digest` are opaque non-empty strings; version is not an integer; digest has no grammar in core; alias checks only the 64-byte limit. No capability-authority consumer exists yet. |
 | TrustedCaller, TrustedActor | CA-1 assignment frozen contract slice (2026-12-16), derived with deviations from non-frozen design proposal `docs/specs/capability-authority-first-slice.md` v2.1 §3.1 (pending lead/owner decision) | Neutral value shapes only: `TrustedCaller{subject, roles, scope}` and `TrustedActor{subject, roles}`. Adding `TrustedActor` to contracts is a controlled CA-1 increment: the design proposal places governance `TrustedActor` in `vera-capability`; CA-2 must alias/reuse this contracts type and must not define a second `TrustedActor` shape (see CA-1 freeze notes below). No authentication, role rules or governance interface in core. JSON names are CA-1-frozen serialization names, not an inbound model/HTTP decode shape. |
-| CapabilityAuthorizer, AuthorizationDecision, AuthorizationReason (8), ReleaseID/ReviewID/GrantID/RevocationID | CA-1 assignment frozen contract slice (2026-12-16), derived with deviations from non-frozen design proposal `docs/specs/capability-authority-first-slice.md` v2.1 §2.3, §3.1 (pending lead/owner decision) | Read-side contract only: `Authorize(ctx, caller, ref, subKey) (AuthorizationDecision, error)`. Reasons are the closed eight-value set `allowed` plus the seven `capability_*` refusal codes named by §2.3. IDs are opaque strings. Decision JSON binds `ref` and `sub_key` and carries matched IDs with `omitempty`; these JSON tags are CA-1-frozen outbound serialization names, not an inbound model/HTTP decode shape. No authority implementation, storage or runtime wiring in core. |
+| CapabilityAuthorizer, AuthorizationDecision, AuthorizationReason (9; input_invalid errata), ReleaseID/ReviewID/GrantID/RevocationID | CA-1 assignment frozen contract slice (2026-12-16), derived with deviations from non-frozen design proposal `docs/specs/capability-authority-first-slice.md` v2.1 §2.3, §3.1 (pending lead/owner decision) | Read-side contract only: `Authorize(ctx, caller, ref, subKey) (AuthorizationDecision, error)`. Reasons are the closed eight-value set `allowed` plus the seven `capability_*` refusal codes named by §2.3. IDs are opaque strings. Decision JSON binds `ref` and `sub_key` and carries matched IDs with `omitempty`; these JSON tags are CA-1-frozen outbound serialization names, not an inbound model/HTTP decode shape. No authority implementation, storage or runtime wiring in core. |
 | ManagedCallErrorCode (13), ManagedCallResult (5) | Frozen spec `docs/specs/managed-call-v1-wire.md` sections 3 and 5 | Current Router emits only 4 results (`acknowledged` is not implemented) and 7 of 13 codes; see below. |
 
 ### Refusal scope and extension codes
@@ -140,12 +140,16 @@ supplemented.
   the wire (`omitempty`): a deny names only objects that were actually
   determined, never invented matches. `ObservedAt` is the authority's evidence
   time as RFC 3339 JSON. The zero value is not an allow decision.
-- `AuthorizationReason`: closed eight-value vocabulary used by
+- `AuthorizationReason`: closed nine-value vocabulary used by
   `AuthorizationDecision.Reason`: `allowed`, `capability_release_unknown`,
   `capability_release_revoked`, `capability_review_missing`,
   `capability_review_rejected`, `capability_review_expired`,
-  `capability_grant_missing`, `capability_grant_revoked`. These are the
-  decision reasons named by section 2.3 of the design. The runflow and
+  `capability_grant_missing`, `capability_grant_revoked`,
+  `capability_input_invalid`. The first eight are the decision reasons named
+  by section 2.3 of the design; `capability_input_invalid` is the 2026-12-16
+  lead errata for step-1 deterministic input-validation failures (it had been
+  an open handoff because the proposal's closed set had no matching value).
+  The runflow and
   synthetic-result reasons `capability_denied` and `capability_unavailable`
   are a different vocabulary and are not members of this set.
 - `ReleaseID`, `ReviewID`, `GrantID`, `RevocationID`: distinct opaque string
