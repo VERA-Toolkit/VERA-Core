@@ -19,7 +19,7 @@ bash scripts/check.sh   # gofmt / vet / test / build（GOWORK=off）
 ## What it does
 
 - `contracts/`：跨模块共享的 wire 合同，只依赖标准库：
-  - 运行事件类型（目标合同 13 种，含 compaction；其中 4 种终态）、事件信封与身份校验、运行状态、Stop 结果、消息状态；
+  - 运行事件类型（拟议目标合同 13 种，含 compaction；其中 4 种终态）、事件信封与身份校验、运行状态、Stop 结果、消息状态；
   - 限定 turn/run/session-input 的五码拒绝词表 `RefusalCode`（M3 dev 扩展码 `cancelled`/`not_configured` 与 client 429 合成的 `capacity_denied` 不在闭集内）；
   - 五类人工审查证据标识、证据状态、审查决定、证据引用与候选键结构（证据包校验、边界与规范化仍归 `m3review`）；
   - 受控变更 gate 状态（8）、gate verification 4 值与固定验证结果 6 值（两个维度分开，`Gate.Validate` 只接受 4 值）；
@@ -30,7 +30,7 @@ bash scripts/check.sh   # gofmt / vet / test / build（GOWORK=off）
 
 - `primitives/`：基础构件占位（暂无接口/行为）。
 
-**未知事件 GAP**：目标合同要求未知非终态事件允许前向透传（不得因未知事件类型拒绝整个流，也不得把它当作终态）。但当前 `vera-client` 的 `runwire.go` 仍是 11 种闭集，`runstream.go` 对未知事件类型返回 `ErrStreamProtocol`。这是待接线 GAP，必须在接线任务中删改该检查与旧测试，并用真实 fixture 验证。其余词表是闭集，未知取值校验失败。
+**未知事件 GAP**：拟议目标（proposed target，待 wiring 实施并由 owner 确认）是未知非终态事件允许前向透传（不得因未知事件类型拒绝整个流，也不得把它当作终态）。但当前 `vera-client` 的 `runwire.go` 仍是 11 种闭集，`runstream.go` 对未知事件类型返回 `ErrStreamProtocol`。这是待接线 GAP，必须在接线任务中删改该检查与旧测试，并用真实 fixture 验证。其余词表是闭集，未知取值校验失败。
 
 不追加框架、端点、领域模型或跨仓依赖。
 
@@ -38,7 +38,7 @@ bash scripts/check.sh   # gofmt / vet / test / build（GOWORK=off）
 
 - 不实现服务、运行时、授权、持久化或 UI。
 - 不放领域逻辑、HTTP 处理、存储或策略判定。
-- 公共/私有发布边界在单独确认前不承诺；本仓内容不作为其他模块的实现依据。
+- 发布边界未确认前不承诺外部发布；工作区内 consumer 可按本批合同接线，接线后的类型/service 迁移另行评审。
 
 ## License
 

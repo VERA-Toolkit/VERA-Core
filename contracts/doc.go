@@ -17,21 +17,22 @@
 // do not import it yet. Most constants are extracted from the current Agent
 // and Client wire dictionaries; the managed-call codes/results mirror the
 // frozen docs/specs/managed-call-v1-wire.md spec; unknown-event pass-through
-// is a target contract rule. contracts/README.md records provenance per
+// is a proposed target rule pending wiring implementation and owner
+// confirmation. contracts/README.md records provenance per
 // vocabulary and the known wiring gaps. In particular, the current vera-client
 // runwire has an 11-type closed event set and runstream.go returns
 // ErrStreamProtocol for an unknown event type; that gap must be closed by the
 // wiring task.
 //
-// # Forward compatibility (target contract)
+// # Forward compatibility (proposed target)
 //
 // Closed vocabularies reject values they do not define. Event types are
-// deliberately open: under the target contract a consumer accepts an unknown
-// event type as forward-compatible and non-terminal, preserves its payload and
-// keeps reading. EventType.Terminal reports true only for the four known
-// terminal types; an unknown type is never terminal. The envelope is still
-// validated structurally (required identity fields, positive seq, matching
-// event_id, well-formed optional fields).
+// deliberately open: under the proposed target contract a consumer accepts an
+// unknown event type as forward-compatible and non-terminal, preserves its
+// payload and keeps reading. EventType.Terminal reports true only for the four
+// known terminal types; an unknown type is never terminal. The envelope is
+// still validated structurally (required identity fields, positive seq,
+// matching event_id, well-formed optional fields).
 //
 // # Validation
 //

@@ -18,12 +18,12 @@ the standard library.
 - **Current implementation fact**: extracted from the current Agent, Client or
   Router source in this repository.
 - **Frozen spec**: copied from a frozen specification document.
-- **Target**: an agreed direction that current consumers do not implement yet.
+- **Proposed target**: a proposed contract direction that current consumers do not implement yet; it is pending wiring implementation and owner confirmation (or the final wiring decision).
 
 | Vocabulary | Provenance | Notes |
 |---|---|---|
-| Event types (13) | Current Agent implementation + target contract | Agent `kernel/runflow/types.go` defines 13, including compaction. Current Client `runwire.go` defines 11 and `runstream.go` rejects an unknown type with `ErrStreamProtocol` (GAP below). |
-| EventEnvelope, EventID | Current Agent/Client wire (`devhttp/runflow.go`, `runwire.go`, `runstream.go`) | Structural validation only. |
+| Event types (13) | Current Agent implementation + proposed target | Agent `kernel/runflow/types.go` defines 13, including compaction. Current Client `runwire.go` defines 11 and `runstream.go` rejects an unknown type with `ErrStreamProtocol` (GAP below). |
+| EventEnvelope, EventID | Current Agent/Client wire shape (`devhttp/runflow.go`, `runwire.go`, `runstream.go`) | Shape only. The extra checks in `EventEnvelope.Validate` (required `turn_id`, strict `event_id == run_id:seq`, optional `at` RFC3339, optional `payload` valid JSON) are candidate-added structural guards, not existing consumer enforcement. |
 | RunState (7), StopOutcome (4), MessageState (2) | Current Agent/Client wire | Terminal/active classification mirrors Agent and Client. |
 | RefusalCode (5) | Current turn/run/session-input contract | Scope is limited to that contract; extension codes below are not members. |
 | EvidenceKind (5), Decision (2), EvidenceRef | Current Agent `m3review/decision.go` + Client `reviewwire.go` | Vocabulary and reference struct only; no packet validator in core. |
@@ -59,13 +59,14 @@ Router implementation facts:
 - Router-local development codes (`not_admitted`, `dispatch_conflict`,
   `configuration_unavailable`) are not members of the frozen set.
 
-## Forward compatibility: target vs current GAP
+## Forward compatibility: proposed target vs current GAP
 
-**Target contract:** an unknown, non-terminal event type may be passed through
-forward-compatibly. A consumer accepts the event, preserves its payload, keeps
-reading, and ends the run only on a known terminal event or an explicit stream
-end/gap. `EventType.Terminal` is true only for `turn.completed`,
-`turn.stopped`, `turn.failed` and `turn.unknown`.
+**Proposed target (pending wiring implementation and owner confirmation):** an
+unknown, non-terminal event type may be passed through forward-compatibly. A
+consumer accepts the event, preserves its payload, keeps reading, and ends the
+run only on a known terminal event or an explicit stream end/gap.
+`EventType.Terminal` is true only for `turn.completed`, `turn.stopped`,
+`turn.failed` and `turn.unknown`.
 
 **Current GAP (not yet implemented):** the current `vera-client` `runwire.go`
 still defines an 11-type closed set and `runstream.go` returns
@@ -100,10 +101,11 @@ the M3 host and the frozen specs.
 ## Tests
 
 Contract tests pin literal wire spellings, fixed JSON event-envelope vectors,
-the Agent 13 vs current Client 11 comparison, and the two compaction events.
-Statement coverage of this package is **not** fidelity evidence and does not
-prove consumer compatibility; real consumer wiring and fixture verification are
-still required.
+the historical literal snapshot comparison (Agent 13 vs Client 11), and the two
+compaction events. The consumer lists in the test are fixed snapshots, not a
+live check of consumer source. Statement coverage of this package is **not**
+fidelity evidence and does not prove consumer compatibility; real consumer
+wiring and fixture verification are still required.
 
 ## Consuming the package
 

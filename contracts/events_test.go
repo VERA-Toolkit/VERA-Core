@@ -64,12 +64,14 @@ func TestEventTypeVocabularyIsPinned(t *testing.T) {
 	}
 }
 
-// TestEventVocabularyAgainstCurrentConsumerLists pins the target contract set
-// against the current consumer dictionaries: the Agent emits 13 event types
-// (including the two compaction events), while the current Client runwire
-// defines only 11. The two compaction events are the contract addition and are
-// not yet accepted by the current Client stream reader (wiring GAP).
-func TestEventVocabularyAgainstCurrentConsumerLists(t *testing.T) {
+// TestEventVocabularyHistoricalLiteralSnapshotComparison compares fixed
+// historical literal snapshots recorded when this candidate was written: the
+// Agent dictionary had 13 event types (including the two compaction events),
+// while the Client runwire literal list had 11. It is a fixed comparison, not a
+// live check of consumer source. The two compaction events are the contract
+// addition and are not yet accepted by the current Client stream reader
+// (wiring GAP).
+func TestEventVocabularyHistoricalLiteralSnapshotComparison(t *testing.T) {
 	agent := []contracts.EventType{
 		"turn.started", "message.started", "message.delta", "message.completed",
 		"turn.stopping", "turn.completed", "turn.stopped", "turn.failed", "turn.unknown",
