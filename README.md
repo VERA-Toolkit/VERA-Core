@@ -25,6 +25,8 @@ bash scripts/check.sh   # gofmt / vet / test / build（GOWORK=off）
   - 受控变更 gate 状态（8）、gate verification 4 值与固定验证结果 6 值（两个维度分开，`Gate.Validate` 只接受 4 值）；
   - `CapabilityToolRef` 规范身份（四字段均为不透明非空字符串，不校验 digest 格式）与展示别名 64 字节上限；
   - CA-1 能力授权中性合同：`TrustedCaller`、`TrustedActor`、`AuthorizationDecision`、九值闭集 `AuthorizationReason`（原八值 + `capability_input_invalid` errata）、`CapabilityAuthorizer` 接口与不透明 `ReleaseID`/`ReviewID`/`GrantID`/`RevocationID`；只冻结形状与 JSON 名，不含授权判定、角色规则、存储或运行时接线；
+  - 单一审计接缝 `contracts.AuditSink` 与扁平元数据 `contracts.AuditEvent`（SL2-b S8 候选）：只含事件/结果/原因/目标/精确 ref/长度/会话等元数据，无任何正文、提示词、片段或凭据字段；`EventID`/`OccurredAt` 供持久 outbox 在重试时复用同一 signal 身份。本包只定义类型与接口，不实现 writer、存储或白名单映射；
+  - Skill manifest 合同（SL2-b 候选）：`SkillFile`、`SkillScan`、`SkillManifest`、`ValidSkillDigest`、`ValidateContent/Validate`、`ContentDigest/Digest` 与金标摘要；只含清单类型与结构校验，不含资产存储、扫描规则、授权或审计实现（详见 [`contracts/README.md`](contracts/README.md) 的 Skill manifest contracts 索引）；
   - 受管调用 v1 冻结错误码 13 个与结果值 5 个（当前 Router 只实现其中一部分，`acknowledged` 尚无实现）。
 
 接口、兼容规则与边界见 [`contracts/README.md`](contracts/README.md)。
@@ -37,7 +39,7 @@ bash scripts/check.sh   # gofmt / vet / test / build（GOWORK=off）
 
 ## Limits and non-goals
 
-- 不实现服务、运行时、授权判定/执行、持久化或 UI（仅含中性授权合同接口与值类型）。
+- 不实现服务、运行时、授权判定/执行、审计写入/持久化或 UI（仅含中性授权与审计合同接口与值类型）。
 - 不放领域逻辑、HTTP 处理、存储或策略判定。
 - 发布边界未确认前不承诺外部发布；工作区内 consumer 可按本批合同接线，接线后的类型/service 迁移另行评审。
 

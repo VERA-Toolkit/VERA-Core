@@ -3,12 +3,16 @@
 Neutral wire contract **candidate**:
 `github.com/VERA-Toolkit/VERA-Core/contracts`.
 
-**Status: contract candidate only.** No consumer (`vera-agent`, `vera-client`,
-`vera-router`) imports this package yet and no runtime behavior changes here.
-This branch does not complete Candidate #3 until the consumers are wired and
-verified against real fixtures. See the GAP below. CA-1 adds only the neutral
-capability-authorizer shapes and interface; the `vera-capability` authority
-implementation, storage and runtime wiring are not part of this module.
+**Status: contract candidate only.** The published main-repo pins
+(`vera-agent`, `vera-client`, `vera-router`) do not consume the candidate
+SL2-b additions yet; only the isolated `VERA-Capability`/`VERA-Agent` SL2-b
+candidates (local `go.work`, unpublished pins) import the candidate
+`AuditSink`/`AuditEvent` and skill manifest/scan contracts. No runtime
+behavior changes in this module. This branch does not complete Candidate #3
+until the consumers are wired and verified against real fixtures. See the GAP
+below. CA-1 adds only the neutral capability-authorizer shapes and interface;
+the `vera-capability` authority implementation, storage and runtime wiring are
+not part of this module.
 
 The package owns only cross-module wire vocabulary, Go types, constants and
 light structural validation. It owns no domain rules, review-packet validation,
@@ -36,7 +40,7 @@ decisions/enforcement, and depends only on the standard library.
 | ReviewCandidateKey | Current Agent `m3workspace.CandidateKey` + Client `reviewwire.go` | Structure only (field names and JSON tags); no validation or digest grammar. |
 | GateStatus (8), GateVerification (4) | Current Agent `devhttp/m3run.go` gate wire | A gate carries only these four verification values. |
 | VerificationStatus (6) | Current Agent `m3verify` fixed-verification outcome | Different dimension from GateVerification: includes `timed_out`, `cancelled`, `unknown`; `error` is gate-only. |
-| CapabilityToolRef, alias limit | Frozen spec F2 (`docs/specs/sl1-sl3-self-bootstrap.md`) shape | `server_id`, `version`, `tool_name`, `digest` are opaque non-empty strings; version is not an integer; digest has no grammar in core; alias checks only the 64-byte limit. No capability-authority consumer exists yet. |
+| CapabilityToolRef, alias limit | Frozen spec F2 (`docs/specs/sl1-sl3-self-bootstrap.md`) shape | `server_id`, `version`, `tool_name`, `digest` are opaque non-empty strings; version is not an integer; digest has no grammar in core; alias checks only the 64-byte limit. No published-pin capability-authority consumer exists yet; the isolated SL2-b capability candidate consumes it. |
 | TrustedCaller, TrustedActor | CA-1 assignment frozen contract slice (2026-12-16), derived with deviations from non-frozen design proposal `docs/specs/capability-authority-first-slice.md` v2.1 §3.1 (pending lead/owner decision) | Neutral value shapes only: `TrustedCaller{subject, roles, scope}` and `TrustedActor{subject, roles}`. Adding `TrustedActor` to contracts is a controlled CA-1 increment: the design proposal places governance `TrustedActor` in `vera-capability`; CA-2 must alias/reuse this contracts type and must not define a second `TrustedActor` shape (see CA-1 freeze notes below). No authentication, role rules or governance interface in core. JSON names are CA-1-frozen serialization names, not an inbound model/HTTP decode shape. |
 | CapabilityAuthorizer, AuthorizationDecision, AuthorizationReason (9; input_invalid errata), ReleaseID/ReviewID/GrantID/RevocationID | CA-1 assignment frozen contract slice (2026-12-16), derived with deviations from non-frozen design proposal `docs/specs/capability-authority-first-slice.md` v2.1 §2.3, §3.1 (pending lead/owner decision) | Read-side contract only: `Authorize(ctx, caller, ref, subKey) (AuthorizationDecision, error)`. Reasons are the closed eight-value set `allowed` plus the seven `capability_*` refusal codes named by §2.3. IDs are opaque strings. Decision JSON binds `ref` and `sub_key` and carries matched IDs with `omitempty`; these JSON tags are CA-1-frozen outbound serialization names, not an inbound model/HTTP decode shape. No authority implementation, storage or runtime wiring in core. |
 | ManagedCallErrorCode (13), ManagedCallResult (5) | Frozen spec `docs/specs/managed-call-v1-wire.md` sections 3 and 5 | Current Router emits only 4 results (`acknowledged` is not implemented) and 7 of 13 codes; see below. |
@@ -207,6 +211,65 @@ a value is a member of the closed vocabulary.
   in the workspace. This README records only that relayed status. The main
   repository spec/ADR errata still need to be supplemented, and the rule
   itself is not encoded or validated by contracts.
+
+## Skill manifest contracts (SL2-b candidate)
+
+`contracts/skill.go` defines the neutral immutable skill release manifest:
+
+- `SkillFile{Path string, SHA256 string, Bytes int64}` — one normalized
+  relative slash path, `sha256:<64 lowercase hex>` content digest and byte
+  length; files are strictly sorted by path and bounded by
+  `MaxSkillFiles=256`, `MaxSkillFileBytes=1 MiB`, `MaxSkillTotalBytes=4 MiB`.
+- `SkillScan{RuleVersion, Verdict, EvidenceDigest}` — registration scan
+  receipt bound into the manifest; `Verdict` is `clean` or `annotated`
+  (`SkillScanClean`/`SkillScanAnnotated`); `quarantine` is never registrable
+  (`SkillScanQuarantine` only denotes a host quarantine decision).
+- `SkillManifest{SkillID, Version, Owner, Supplier, SourceURI, Entry, Files,
+  Scan}` — entry must be `SKILL.md`; identity/provenance labels are bounded
+  (`MaxSkillLabelBytes=255`, `MaxSkillSourceBytes=1024`, skill_id/version
+  `128` bytes), no control characters, and the source URI has no whitespace.
+- `ValidSkillDigest` enforces the canonical `sha256:` + 64 lowercase hex
+  spelling. `ValidateContent()` checks identity/provenance/file invariants and
+  is used before scanning; `Validate()` additionally requires the `SkillScan`
+  receipt and is required for registration/loading.
+- `ContentDigest()` hashes the deterministic JSON of identity, provenance,
+  entry and files (without the scan receipt) so a scanner can bind evidence to
+  content; `Digest()` hashes the complete manifest including `Scan`. Golden
+  vector pinned by `contracts/skill_test.go`: content
+  `sha256:997aff645026fdc1bbbb9424dd23ab3fa3305dcff7216fbd2c55d485d945bdbf`,
+  full manifest digest
+  `sha256:aacad019ab5d2efb43c54e3b568b5c436b7482af49a872d48b14bc1ad5fa8ae8`;
+  changing owner, supplier, source URI, version, skill_id, any file digest or
+  the scan receipt changes the digest.
+
+These are wire/manifest contract types only: asset storage, scanning rules,
+authorization and audit are implemented by the agent/capability candidates, not
+by this package. Full manifest JSON shape is tested by `skill_test.go`.
+
+## Audit sink contract (SL2-b S8 candidate)
+
+`contracts.AuditSink` 是 SL2-b 候选引入的单一审计接缝：
+
+```go
+type AuditEvent struct {
+    EventID, OccurredAt        // durable outbox idempotency identity (optional)
+    Event, Outcome, Reason     // event classification
+    Kind, TargetKind, TargetID // closed metadata; Kind defaults to "skill"
+    SkillID, Version, Digest   // exact capability identity (never body)
+    Scope, SessionID, TurnID   // trusted caller/run metadata
+    Actor, ContentLength, Round
+    FindingRules []string      // scanner rule names only, never matched text
+}
+
+type AuditSink interface {
+    Emit(ctx context.Context, event AuditEvent) error
+}
+```
+
+- 合同只描述扁平元数据；`AuditEvent` 没有任何正文、提示词、命令输出或凭据字段，`contracts/audit_test.go` 对字段名做了机械检查。
+- 生产实现由 agent 的 `internal/skillaudit.Sink` 提供并映射到既有 `signal.signal_log` 封闭 payload 键；本包不实现 writer，也不新增白名单键。
+- 治理事实与审计意图由 capability authority 的同事务 outbox 写入；投递使用 `EventID` + `OccurredAt` 重建同一 signal，重复投递由 sink 幂等处理。
+- 当前为隔离候选合同（F11 独立复核与 owner 批准待做）；正式合入前不改既有消费者 pin。
 
 ## Tests
 
