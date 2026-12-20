@@ -2,6 +2,23 @@
 
 ## Unreleased
 
+- W50 r5 candidate note: the SL2-b `AuditSink`/`AuditEvent` and skill
+  manifest/scan contracts are consumed by the isolated `VERA-Capability` and
+  `VERA-Agent` candidates (updates to `AGENTS.md` only; no contract shape
+  change in this round).
+- Document and index the SL2-b skill manifest contract surface
+  (`SkillFile`, `SkillScan`, `SkillManifest`, `ValidSkillDigest`,
+  `ValidateContent`/`Validate`, `ContentDigest`/`Digest`, golden digest) in
+  `contracts/README.md` and the module README as part of W47 r4; no new
+  contract type was added beyond the existing candidate manifest/audit files.
+- Add the SL2-b candidate unified audit metadata contract:
+  `contracts.AuditSink` (single `Emit(ctx, AuditEvent)` method) and the flat
+  `contracts.AuditEvent` (`EventID`/`OccurredAt` outbox idempotency identity,
+  event/outcome/reason, skill exact ref/digest, caller scope/session/turn,
+  metadata length/round and scanner rule names only). No body, prompt,
+  command-output, secret or credential field exists; `contracts/audit_test.go`
+  checks the shape, JSON round-trip and field names. Contract candidate only:
+  no writer, storage, whitelist change or consumer pin change.
 - Add the neutral `contracts` wire vocabulary (run events and states, refusal
   codes, review evidence identifiers, gate and verification statuses,
   `CapabilityToolRef`, managed-call v1 error codes and results) with
