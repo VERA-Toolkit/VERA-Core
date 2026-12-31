@@ -36,7 +36,7 @@ func TestAuditEventJSONShapeAndMetadataOnly(t *testing.T) {
 		"EventID": true, "OccurredAt": true, "Event": true, "Outcome": true,
 		"Reason": true, "Kind": true, "TargetKind": true, "TargetID": true,
 		"SkillID": true, "Version": true, "Digest": true, "Scope": true,
-		"SessionID": true, "TurnID": true, "Actor": true, "ContentLength": true,
+		"SessionID": true, "TurnID": true, "Actor": true, "Caller": true, "ContentLength": true,
 		"Round": true, "FindingRules": true,
 	}
 	for i := 0; i < typ.NumField(); i++ {
