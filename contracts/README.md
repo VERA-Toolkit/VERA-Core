@@ -284,6 +284,17 @@ type AuditSink interface {
 
 `contracts/skill_asset_test.go` 覆盖 ref 校验、精确 sub_key、全部形状的 JSON 往返、无正文承载字段断言与端口接口形状。实现与接线在 VERA-Agent（`internal/skillcatalog`、`internal/skillassembly`、`internal/skillaudit`）与 VERA-Capability（授权/列出读面）。
 
+## MCP gateway contracts
+
+`contracts/mcp.go` defines the neutral runtime/agent to router MCP gateway vocabulary (pure types/constants/validation; no transport, authority or policy logic):
+
+- `MCPProtocolVersion = "2026-07-28"` (modern per-request `_meta` protocol revision; no initialize handshake), closed `MCPTransportKind` (`stdio` / `streamable_http`), closed `MCPStatus` (`ok` / `refused` / `unknown` / `cancelled`) and closed `MCPErrorCode` set.
+- Frozen bounded limits and defaults: `MCPMaxMessageBytes = 4 MiB`, `MCPMaxTools = 1024`, `MCPMaxListPages = 64`, `MCPMaxToolNameBytes = 128`, `MCPMaxToolDescriptionBytes = 16 KiB`, `MCPMaxToolSchemaBytes = 256 KiB`, `MCPMaxInstructionsBytes = 64 KiB`, `MCPMaxConcurrentCalls = 8`, call timeout range `1000..120000 ms` with default `30000 ms`.
+- `MCPToolDescriptor` (closed tool-name grammar, bounded UTF-8 description, optional JSON-object input schema), `MCPDiscoveryRequest`/`MCPDiscoveryResponse`, `MCPCallRequest`/`MCPCallResponse`, `MCPRoutingConstraints` (exact canonical `scheme://host[:port]` approved origins without wildcards) and the `MCPGateway` interface (`Discover`, `Call`, `Close`).
+- Outcomes are encoded in `Status`/`ErrorCode` (including `unknown`, `timeout`, `cancelled`, `endpoint_not_approved`, `tls_invalid`, `credential_missing`, `unsupported_protocol_version`, `unsupported_capability`, `response_too_large`); non-ok responses never carry a result. No secrets or credentials appear in any contract field.
+
+`contracts/mcp_test.go` pins the protocol revision and limits, JSON round-trips, validation refusal arms (bad origin shapes, bad tool descriptors, out-of-range timeout, mismatched status/error/result combinations) and the gateway interface shape. The gateway implementation is in VERA-Router (`mcp` package); this package owns no transport or enforcement.
+
 ## Tests
 
 Contract tests pin literal wire spellings, fixed JSON event-envelope vectors,
