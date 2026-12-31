@@ -19,7 +19,7 @@ func TestMCPPinnedVocabulary(t *testing.T) {
 		t.Fatalf("MCPProtocolVersion = %q", contracts.MCPProtocolVersion)
 	}
 	if contracts.MCPMaxMessageBytes != 4<<20 || contracts.MCPMaxTools != 1024 ||
-		contracts.MCPMaxListPages != 64 || contracts.MCPMaxToolNameBytes != 128 ||
+		contracts.MCPMaxListPages != 64 || contracts.MCPMaxToolNameBytes != 64 ||
 		contracts.MCPMaxConcurrentCalls != 8 || contracts.MCPDefaultCallTimeoutMillis != 30000 ||
 		contracts.MCPMinCallTimeoutMillis != 1000 || contracts.MCPMaxCallTimeoutMillis != 120000 {
 		t.Fatalf("MCP limits drifted from the pinned defaults")
@@ -129,7 +129,7 @@ func TestMCPValidationFailClosed(t *testing.T) {
 		}
 	}
 
-	tooLong := strings.Repeat("a", 129)
+	tooLong := strings.Repeat("a", 65)
 	badTools := []contracts.MCPToolDescriptor{
 		{Name: ""},
 		{Name: tooLong},

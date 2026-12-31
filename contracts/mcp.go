@@ -32,7 +32,7 @@ const (
 	MCPMaxMessageBytes          = 4 << 20  // 4 MiB per JSON-RPC message / frame / HTTP body
 	MCPMaxTools                 = 1024     // per discovered server
 	MCPMaxListPages             = 64       // tools/list pages per discovery
-	MCPMaxToolNameBytes         = 128      // tool name length
+	MCPMaxToolNameBytes         = 64       // tool name length
 	MCPMaxToolDescriptionBytes  = 16 << 10 // tool description UTF-8 bytes
 	MCPMaxToolSchemaBytes       = 256 << 10
 	MCPMaxInstructionsBytes     = 64 << 10
