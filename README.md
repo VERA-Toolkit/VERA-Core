@@ -27,6 +27,7 @@ bash scripts/check.sh   # gofmt / vet / test / build（GOWORK=off）
   - CA-1 能力授权中性合同：`TrustedCaller`、`TrustedActor`、`AuthorizationDecision`、九值闭集 `AuthorizationReason`（原八值 + `capability_input_invalid` errata）、`CapabilityAuthorizer` 接口与不透明 `ReleaseID`/`ReviewID`/`GrantID`/`RevocationID`；只冻结形状与 JSON 名，不含授权判定、角色规则、存储或运行时接线；
   - 单一审计接缝 `contracts.AuditSink` 与扁平元数据 `contracts.AuditEvent`（SL2-b S8 候选）：只含事件/结果/原因/目标/精确 ref/长度/会话等元数据，无任何正文、提示词、片段或凭据字段；`EventID`/`OccurredAt` 供持久 outbox 在重试时复用同一 signal 身份。本包只定义类型与接口，不实现 writer、存储或白名单映射；
   - Skill manifest 合同（SL2-b 候选）：`SkillFile`、`SkillScan`、`SkillManifest`、`ValidSkillDigest`、`ValidateContent/Validate`、`ContentDigest/Digest` 与金标摘要；只含清单类型与结构校验，不含资产存储、扫描规则、授权或审计实现（详见 [`contracts/README.md`](contracts/README.md) 的 Skill manifest contracts 索引）；
+  - 能力资产与 Skill 端口中性合同：`CapabilityAssetRef`、`SkillSubKey`、`AssetAuthorizationDecision`、`CapabilityAssetAuthorizer`、`SkillCatalogEntry`/`SkillDescriptor`/`SkillLoadRequest`/`SkillContent`/`SkillLoadResult` 与 `SkillCatalog`/`SkillLoader` 读侧端口（纯数据与接口，无治理实现或 SQL；`AuditEvent` 增加 `Caller` 元数据字段）。
   - 受管调用 v1 冻结错误码 13 个与结果值 5 个（当前 Router 只实现其中一部分，`acknowledged` 尚无实现）。
 
 接口、兼容规则与边界见 [`contracts/README.md`](contracts/README.md)。

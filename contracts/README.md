@@ -257,7 +257,7 @@ type AuditEvent struct {
     Kind, TargetKind, TargetID // closed metadata; Kind defaults to "skill"
     SkillID, Version, Digest   // exact capability identity (never body)
     Scope, SessionID, TurnID   // trusted caller/run metadata
-    Actor, ContentLength, Round
+    Actor, Caller, ContentLength, Round
     FindingRules []string      // scanner rule names only, never matched text
 }
 
@@ -270,6 +270,19 @@ type AuditSink interface {
 - 生产实现由 agent 的 `internal/skillaudit.Sink` 提供并映射到既有 `signal.signal_log` 封闭 payload 键；本包不实现 writer，也不新增白名单键。
 - 治理事实与审计意图由 capability authority 的同事务 outbox 写入；投递使用 `EventID` + `OccurredAt` 重建同一 signal，重复投递由 sink 幂等处理。
 - 当前为隔离候选合同（F11 独立复核与 owner 批准待做）；正式合入前不改既有消费者 pin。
+
+## Capability asset and skill port contracts
+
+`contracts/skill_asset.go` 只定义中性类型与读侧接口（纯数据，不含治理实现或 SQL）：
+
+- `CapabilityAssetRef{Type, ID, Version, Digest}`：资产规范身份（关闭集 `CapabilityAssetTypeSkill = "skill"`；四字段均为不透明非空字符串，不校验 digest/version 语法；ID 不得含通配符）。
+- `SkillSubKey(id)`：精确授权键 `skill:<id>`。
+- `AssetAuthorizationDecision`：资产授权决策回显（`Allowed/Reason/GrantID/ReleaseID/ReviewID/ObservedAt/Ref/SubKey`），语义与 `AuthorizationDecision` 一致，无任何正文/内容字段。
+- `CapabilityAssetAuthorizer`：资产授权读侧端口（`AuthorizeCapability(ctx, caller, ref, subKey)`），每次调用读当前已提交事实。
+- `SkillCatalogEntry`、`SkillDescriptor`、`SkillLoadRequest`、`SkillContentFile`、`SkillContent`、`SkillLoadResult`：目录行（仅元数据）/按需详情（仅元数据与文件路径）/取回请求与结果（`SkillContent` 携带来源级、新鲜度、精确 ref 与 digest；`Scripts` 只列路径，不内联不执行）。
+- `SkillCatalog`（`ListSkills`、`DescribeSkill`）与 `SkillLoader`（`LoadSkill`）：发现/描述/受控取回端口；被列出不等于可加载，加载始终经 `CapabilityAssetAuthorizer`。
+
+`contracts/skill_asset_test.go` 覆盖 ref 校验、精确 sub_key、全部形状的 JSON 往返、无正文承载字段断言与端口接口形状。实现与接线在 VERA-Agent（`internal/skillcatalog`、`internal/skillassembly`、`internal/skillaudit`）与 VERA-Capability（授权/列出读面）。
 
 ## Tests
 

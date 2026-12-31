@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Add the neutral capability asset and skill port contracts (`contracts/skill_asset.go`): `CapabilityAssetRef` (+`Validate`), `SkillSubKey`, `AssetAuthorizationDecision`, `CapabilityAssetAuthorizer`, the catalog/description/load shapes (`SkillCatalogEntry`, `SkillDescriptor`, `SkillLoadRequest`, `SkillContentFile`, `SkillContent`, `SkillLoadResult`) and the `SkillCatalog`/`SkillLoader` read ports. Additive only: no governance implementation, SQL or decision logic; `AuditEvent` gains the optional metadata field `Caller`.
 - W50 r5 candidate note: the SL2-b `AuditSink`/`AuditEvent` and skill
   manifest/scan contracts are consumed by the isolated `VERA-Capability` and
   `VERA-Agent` candidates (updates to `AGENTS.md` only; no contract shape
